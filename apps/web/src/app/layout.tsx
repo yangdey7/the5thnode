@@ -4,8 +4,8 @@ import { Providers } from "@/components/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "5th Node",
-  description: "Credential verification and consent-driven recruitment portal"
+  title: "DrukCred",
+  description: "Trusted Digital Credentials for Bhutan"
 };
 
 export default function RootLayout({

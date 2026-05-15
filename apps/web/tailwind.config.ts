@@ -2,12 +2,7 @@ import type { Config } from "tailwindcss";
 
 const config = {
   darkMode: ["class"],
-  content: [
-    "./src/pages/**/*.{ts,tsx}",
-    "./src/components/**/*.{ts,tsx}",
-    "./src/app/**/*.{ts,tsx}",
-    "./src/lib/**/*.{ts,tsx}"
-  ],
+  content: ["./src/**/*.{ts,tsx}"],
   theme: {
     container: {
       center: true,
@@ -18,6 +13,13 @@ const config = {
     },
     extend: {
       colors: {
+        brand: {
+          blue: "#1E3A8A",
+          gold: "#F59E0B",
+          slate: "#334155",
+          white: "#FFFFFF",
+          background: "#F8FAFC"
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -59,4 +61,3 @@ const config = {
 } satisfies Config;
 
 export default config;
-
