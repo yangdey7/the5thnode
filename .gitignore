@@ -8,3 +8,14 @@ coverage
 *.log
 bun.lockb
 .DS_Store
+.env
+.env.local
+.env.*.local
+dist
+.next
+coverage
+uploads
+*.log
+bun.lockb
+.DS_Store
+
