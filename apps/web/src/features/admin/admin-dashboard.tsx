@@ -1,157 +1,188 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { BarChart3, Building2, ShieldCheck, Users } from "lucide-react";
+import { AlertTriangle, BarChart3, Building2, CheckCircle2, Eye, FileCheck2, LockKeyhole, ShieldAlert, Users, XCircle } from "lucide-react";
+import { useState } from "react";
 
-import { MetricCard } from "@/components/cards/metric-card";
-import { DashboardError, DashboardLoading } from "@/components/dashboard/api-state";
-import { EmptyTable } from "@/components/tables/empty-table";
+import { Button } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getNavItem } from "@/constants/navigation";
-import { useAuthStore } from "@/features/auth/store";
+import { DashboardSection, InsightCard, MiniBars } from "@/features/dashboard/components/dashboard-section";
+import { adminMock } from "@/features/dashboard/data/day2-mock-data";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
-import { formatDate, shortId } from "@/lib/format";
-import { getErrorMessage } from "@/services/api-client";
-import { fetchAdminDashboard } from "@/services/dashboard-service";
+import { cn } from "@/lib/utils";
+
+const analyticsIcons = [Users, Building2, FileCheck2, ShieldAlert, BarChart3];
+
+const alertClasses = {
+  high: "border-red-200 bg-red-50 text-red-700",
+  medium: "border-brand-gold/30 bg-brand-gold/10 text-slate-700",
+  low: "border-slate-200 bg-slate-50 text-slate-700"
+};
 
 export function AdminDashboard() {
-  const token = useAuthStore((state) => state.token);
   const activeSlug = useDashboardSection();
   const navItem = getNavItem("admin", activeSlug);
-  const { data, error, isLoading } = useQuery({
-    queryKey: ["admin-dashboard", token],
-    queryFn: () => fetchAdminDashboard(token ?? ""),
-    enabled: Boolean(token)
-  });
-
-  if (isLoading || !token) {
-    return <DashboardLoading />;
-  }
-
-  if (error || !data) {
-    return <DashboardError message={getErrorMessage(error)} />;
-  }
-
-  const activeUsers = data.users.filter((user) => user.status === "active").length;
-  const approvedInstitutions = data.institutions.filter((institution) => institution.status === "approved").length;
+  const [decisions, setDecisions] = useState<Record<string, "approved" | "rejected">>({});
 
   return (
     <div className="grid gap-6">
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <Badge variant="outline" className="bg-white text-primary">
-          Admin API workspace
+          {navItem.label}
         </Badge>
-        <h2 className="mt-4">{navItem.label}</h2>
-        <p className="mt-2 max-w-3xl text-[15px] leading-7 text-slate-500">
-          Admin governance screens now read users, institutions, verification logs, and credentials from protected API
-          endpoints.
+        <h2 className="mt-4 text-3xl font-bold tracking-tight text-slate-950">Platform Operations Center</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+          Enterprise administration view for institutions, credential oversight, security signals, and operational audit
+          logs. This is mock Day 2 data for demo readiness.
         </p>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-4">
-        <MetricCard label="Users" value={String(data.users.length)} detail={`${activeUsers} active accounts`} icon={Users} />
-        <MetricCard
-          label="Institutions"
-          value={String(data.institutions.length)}
-          detail={`${approvedInstitutions} approved issuers`}
-          icon={Building2}
-        />
-        <MetricCard
-          label="Verification logs"
-          value={String(data.verificationLogs.length)}
-          detail="Public checks recorded by API"
-          icon={BarChart3}
-        />
-        <MetricCard
-          label="Credentials"
-          value={String(data.credentials.length)}
-          detail="Platform credential registry"
-          icon={ShieldCheck}
-          tone="gold"
-        />
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        {adminMock.analytics.map((metric, index) => (
+          <InsightCard
+            key={metric.label}
+            label={metric.label}
+            value={metric.value}
+            detail={metric.detail}
+            trend={metric.trend}
+            icon={analyticsIcons[index]}
+            tone={index === 3 ? "gold" : "primary"}
+          >
+            <MiniBars values={metric.chart} />
+          </InsightCard>
+        ))}
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[1fr_1fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Users</CardTitle>
-            <CardDescription>Fetched from GET /api/admin/users.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {data.users.length > 0 ? (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>NDI</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.users.slice(0, 8).map((user) => (
-                    <TableRow key={user.id}>
-                      <TableCell className="font-medium text-slate-900">{user.name}</TableCell>
-                      <TableCell className="capitalize">{user.role}</TableCell>
-                      <TableCell>
-                        <StatusBadge status={user.status} />
-                      </TableCell>
-                      <TableCell className="font-mono text-[12px] text-slate-500">{user.ndiId}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            ) : (
-              <EmptyTable title="No users" description="Seed the backend to populate the user registry." columns={["Name", "Role", "Status", "NDI"]} />
-            )}
-          </CardContent>
-        </Card>
+      <section className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
+        <DashboardSection
+          eyebrow="Institutions"
+          title="Approval Queue"
+          description="Review institution onboarding requests with clear approval, rejection, and inspection actions."
+        >
+          <div className="grid gap-4">
+            {adminMock.institutions.map((institution) => {
+              const decision = decisions[institution.name];
 
+              return (
+                <Card key={institution.name} className="transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+                  <CardContent className="p-6">
+                    <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="flex items-start gap-4">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-primary">
+                          <Building2 className="h-5 w-5" aria-hidden="true" />
+                        </div>
+                        <div>
+                          <p className="text-lg font-semibold text-slate-950">{institution.name}</p>
+                          <p className="mt-1 text-sm text-slate-500">Owner: {institution.owner}</p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Badge variant="outline">{institution.status}</Badge>
+                            <Badge variant="outline">{institution.submitted}</Badge>
+                            {decision ? <StatusBadge status={decision} /> : <StatusBadge status="pending" />}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-3">
+                        <Button size="sm" variant="outline">
+                          <Eye className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Review
+                        </Button>
+                        <Button size="sm" onClick={() => setDecisions((prev) => ({ ...prev, [institution.name]: "approved" }))}>
+                          <CheckCircle2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setDecisions((prev) => ({ ...prev, [institution.name]: "rejected" }))}
+                        >
+                          <XCircle className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Reject
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </DashboardSection>
+
+        <DashboardSection
+          eyebrow="Security"
+          title="Monitoring"
+          description="Fraud and operational risk indicators with severity levels."
+        >
+          <Card>
+            <CardContent className="grid gap-4 p-6">
+              {adminMock.alerts.map((alert) => (
+                <div key={alert.title} className={cn("rounded-2xl border p-4", alertClasses[alert.level as keyof typeof alertClasses])}>
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold">{alert.title}</p>
+                        <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-semibold uppercase">
+                          {alert.level}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm leading-6">{alert.detail}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </DashboardSection>
+      </section>
+
+      <DashboardSection
+        eyebrow="Audit"
+        title="Operational Activity"
+        description="Audit log table foundation for credential, consent, institution, and public verification events."
+      >
         <Card>
           <CardHeader>
-            <CardTitle>Verification Logs</CardTitle>
-            <CardDescription>Fetched from GET /api/admin/verification-logs.</CardDescription>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle>Audit Logs</CardTitle>
+                <CardDescription>Mock operational activity feed with IP placeholders.</CardDescription>
+              </div>
+              <Button variant="outline">
+                <LockKeyhole className="mr-2 h-4 w-4" aria-hidden="true" />
+                Security Export
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
-            {data.verificationLogs.length > 0 ? (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Result</TableHead>
-                    <TableHead>Credential</TableHead>
-                    <TableHead>Hash</TableHead>
-                    <TableHead>Checked</TableHead>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Action</TableHead>
+                  <TableHead>User</TableHead>
+                  <TableHead>Timestamp</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>IP</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {adminMock.logs.map((log) => (
+                  <TableRow key={`${log.action}-${log.time}`}>
+                    <TableCell className="font-medium text-slate-900">{log.action}</TableCell>
+                    <TableCell>{log.user}</TableCell>
+                    <TableCell>{log.time}</TableCell>
+                    <TableCell>
+                      <StatusBadge status={log.status === "Success" ? "active" : "pending"} label={log.status} />
+                    </TableCell>
+                    <TableCell className="font-mono text-[12px] text-slate-500">{log.ip}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.verificationLogs.slice(0, 8).map((log) => (
-                    <TableRow key={log.id}>
-                      <TableCell>
-                        <StatusBadge status={log.result} />
-                      </TableCell>
-                      <TableCell className="font-mono text-[12px] text-slate-500">
-                        {log.credentialId ? shortId(log.credentialId) : "None"}
-                      </TableCell>
-                      <TableCell className="font-mono text-[12px] text-slate-500">
-                        {log.hash ? shortId(log.hash) : "None"}
-                      </TableCell>
-                      <TableCell>{formatDate(log.createdAt)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            ) : (
-              <EmptyTable
-                title="No verification logs"
-                description="Public verification checks will appear here after /verify/:credentialId is visited."
-                columns={["Result", "Credential", "Hash", "Checked"]}
-              />
-            )}
+                ))}
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
-      </section>
+      </DashboardSection>
     </div>
   );
 }

@@ -1,152 +1,231 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { BellRing, BriefcaseBusiness, Users } from "lucide-react";
+import { BriefcaseBusiness, CheckCircle2, LockKeyhole, Plus, Send, ShieldCheck, Users } from "lucide-react";
+import { useState } from "react";
 
-import { MetricCard } from "@/components/cards/metric-card";
-import { DashboardError, DashboardLoading } from "@/components/dashboard/api-state";
-import { EmptyTable } from "@/components/tables/empty-table";
+import { Button } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { getNavItem } from "@/constants/navigation";
-import { useAuthStore } from "@/features/auth/store";
+import { DashboardSection, InsightCard, ProgressBar } from "@/features/dashboard/components/dashboard-section";
+import { employerMock } from "@/features/dashboard/data/day2-mock-data";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
-import { formatDate, formatPercent } from "@/lib/format";
-import { getErrorMessage } from "@/services/api-client";
-import { fetchEmployerDashboard } from "@/services/dashboard-service";
 
 export function EmployerDashboard() {
-  const token = useAuthStore((state) => state.token);
-  const user = useAuthStore((state) => state.user);
   const activeSlug = useDashboardSection();
   const navItem = getNavItem("employer", activeSlug);
-  const { data, error, isLoading } = useQuery({
-    queryKey: ["employer-dashboard", token, user?.id],
-    queryFn: () => fetchEmployerDashboard(token ?? "", user?.id ?? ""),
-    enabled: Boolean(token && user?.id)
-  });
-
-  if (isLoading || !token) {
-    return <DashboardLoading />;
-  }
-
-  if (error || !data) {
-    return <DashboardError message={getErrorMessage(error)} />;
-  }
-
-  const pendingConsent = data.consentRequests.filter((request) => request.status === "pending").length;
+  const [selectedCandidate, setSelectedCandidate] = useState<string | null>(null);
+  const [skills, setSkills] = useState(["React", "TypeScript", "Next.js"]);
 
   return (
     <div className="grid gap-6">
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <Badge variant="outline" className="bg-white text-primary">
-          Employer API workspace
+          {navItem.label}
         </Badge>
-        <h2 className="mt-4">{navItem.label}</h2>
-        <p className="mt-2 max-w-3xl text-[15px] leading-7 text-slate-500">
-          Employer dashboards now read live jobs, applications, consent requests, and AI candidate matches from the API.
+        <h2 className="mt-4 text-3xl font-bold tracking-tight text-slate-950">AI Recruitment Workspace</h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+          Secure hiring tools with anonymized candidate discovery, credential verification, and candidate-controlled
+          profile access.
         </p>
       </section>
 
       <section className="grid gap-4 md:grid-cols-3">
-        <MetricCard label="Job posts" value={String(data.jobs.length)} detail="Fetched from GET /api/jobs" icon={BriefcaseBusiness} />
-        <MetricCard label="Applications" value={String(data.applications.length)} detail="Role-filtered application records" icon={Users} />
-        <MetricCard
-          label="Pending consent"
-          value={String(pendingConsent)}
-          detail={`${data.consentRequests.length} total access requests`}
-          icon={BellRing}
-          tone="gold"
-        />
+        <InsightCard label="Recommended candidates" value="18" detail="Ranked by AI match fit" icon={Users} />
+        <InsightCard label="Open job posts" value="5" detail="Hiring workflows in progress" icon={BriefcaseBusiness} />
+        <InsightCard label="Access requests" value="7" detail="Consent-controlled profile views" icon={LockKeyhole} tone="gold" />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[1fr_1fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Open Jobs</CardTitle>
-            <CardDescription>Backend job posts ready for AI matching and applications.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {data.jobs.length > 0 ? (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Required skills</TableHead>
-                    <TableHead>Created</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.jobs.slice(0, 6).map((job) => (
-                    <TableRow key={job.id}>
-                      <TableCell>
-                        <p className="font-medium text-slate-900">{job.title}</p>
-                        <p className="text-[13px] text-slate-500">{job.location ?? "Remote or Bhutan"}</p>
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={job.status} />
-                      </TableCell>
-                      <TableCell>{job.requiredSkills.slice(0, 3).join(", ") || "Not specified"}</TableCell>
-                      <TableCell>{formatDate(job.createdAt)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            ) : (
-              <EmptyTable
-                title="No job posts"
-                description="Create or seed employer jobs in the backend to populate this table."
-                columns={["Role", "Status", "Required skills", "Created"]}
-              />
-            )}
-          </CardContent>
-        </Card>
+      <DashboardSection
+        eyebrow="AI recommendations"
+        title="Recommended Candidates"
+        description="Identity remains hidden until consent is approved. Employers can evaluate skills and credentials without exposing personal data."
+      >
+        <div className="grid gap-4 xl:grid-cols-3">
+          {employerMock.candidates.map((candidate) => (
+            <Card key={candidate.code} className="relative overflow-hidden transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+              <CardContent className="grid gap-5 p-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-lg font-semibold text-slate-950">
+                      {candidate.revealed ? candidate.name : candidate.code}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">{candidate.experience} · {candidate.credentials} credentials</p>
+                  </div>
+                  <div className="rounded-2xl bg-slate-100 px-3 py-2 text-center">
+                    <p className="text-xl font-bold text-primary">{candidate.match}%</p>
+                    <p className="text-[11px] font-medium text-slate-500">match</p>
+                  </div>
+                </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Top Candidate Matches</CardTitle>
-            <CardDescription>Fetched from GET /api/matching/jobs/:jobId/candidates for the newest job.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {data.topMatches.length > 0 ? (
+                {!candidate.revealed ? (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <LockKeyhole className="h-4 w-4 text-primary" aria-hidden="true" />
+                      Identity protected
+                    </div>
+                    <div className="mt-3 space-y-2 blur-[3px]">
+                      <div className="h-4 w-36 rounded bg-slate-300" />
+                      <div className="h-4 w-48 rounded bg-slate-200" />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-primary/20 bg-slate-50 p-4">
+                    <p className="text-sm font-semibold text-slate-950">Consent approved</p>
+                    <p className="mt-1 text-sm text-slate-500">Full profile can be viewed securely.</p>
+                  </div>
+                )}
+
+                <ProgressBar value={candidate.match} label="Compatibility" />
+
+                <div className="flex flex-wrap gap-2">
+                  {candidate.skills.map((skill) => (
+                    <Badge key={skill} variant="outline">
+                      {skill}
+                    </Badge>
+                  ))}
+                </div>
+
+                <Button variant={candidate.revealed ? "outline" : "default"} onClick={() => setSelectedCandidate(candidate.code)}>
+                  <ShieldCheck className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {candidate.revealed ? "View Profile" : "Request Access"}
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </DashboardSection>
+
+      <section className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
+        <DashboardSection
+          eyebrow="Job posts"
+          title="Create Job"
+          description="Modern SaaS form foundation for job posting and AI matching inputs."
+        >
+          <Card>
+            <CardContent className="grid gap-4 p-6">
+              <div>
+                <label className="text-[13px] font-medium text-slate-600">Job title</label>
+                <Input className="mt-2" defaultValue="Frontend Developer" />
+              </div>
+              <div>
+                <label className="text-[13px] font-medium text-slate-600">Description</label>
+                <Textarea className="mt-2" defaultValue="Build polished government-tech dashboards with React, TypeScript, and TailwindCSS." />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">Salary range</label>
+                  <Input className="mt-2" defaultValue="BTN 45,000 - 70,000" />
+                </div>
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">Employment type</label>
+                  <Input className="mt-2" defaultValue="Full-time" />
+                </div>
+              </div>
+              <div>
+                <label className="text-[13px] font-medium text-slate-600">Required skills</label>
+                <div className="mt-2 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-3">
+                  {skills.map((skill) => (
+                    <Badge key={skill} variant="outline">{skill}</Badge>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setSkills((current) => [...current, "UI Design"].filter((item, index, list) => list.indexOf(item) === index))}
+                    className="inline-flex items-center rounded-full border border-primary/20 px-3 py-1 text-xs font-semibold text-primary"
+                  >
+                    <Plus className="mr-1 h-3 w-3" aria-hidden="true" />
+                    Add skill
+                  </button>
+                </div>
+              </div>
+              <Button>
+                <BriefcaseBusiness className="mr-2 h-4 w-4" aria-hidden="true" />
+                Save Job Draft
+              </Button>
+            </CardContent>
+          </Card>
+        </DashboardSection>
+
+        <DashboardSection
+          eyebrow="Verification"
+          title="Credential Verification"
+          description="Trust scoring table for candidate credential checks."
+        >
+          <Card>
+            <CardHeader>
+              <CardTitle>Verification Queue</CardTitle>
+              <CardDescription>Mock credential verification status by candidate.</CardDescription>
+            </CardHeader>
+            <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Candidate</TableHead>
-                    <TableHead>Match</TableHead>
-                    <TableHead>Consent</TableHead>
-                    <TableHead>Verified</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Trust score</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.topMatches.slice(0, 6).map((candidate) => (
-                    <TableRow key={candidate.candidateId}>
-                      <TableCell className="font-medium text-slate-900">
-                        {candidate.profile?.name ?? candidate.anonymousDisplayCode}
-                      </TableCell>
-                      <TableCell>{formatPercent(candidate.matchScore)}</TableCell>
+                  {employerMock.verifications.map((verification) => (
+                    <TableRow key={`${verification.candidate}-${verification.credential}`}>
                       <TableCell>
-                        <StatusBadge status={candidate.consentStatus ?? "pending"} />
+                        <p className="font-medium text-slate-900">{verification.candidate}</p>
+                        <p className="text-[13px] text-slate-500">{verification.credential}</p>
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={candidate.verificationStatus} />
+                        <StatusBadge status={verification.status} />
+                      </TableCell>
+                      <TableCell>{verification.date}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <span className="font-semibold text-slate-950">{verification.score}</span>
+                          <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-full rounded-full bg-primary" style={{ width: `${verification.score}%` }} />
+                          </div>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
-            ) : (
-              <EmptyTable
-                title="No candidate matches"
-                description="Matches appear after jobs, candidate resumes, and credentials exist in the backend."
-                columns={["Candidate", "Match", "Consent", "Verified"]}
-              />
-            )}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </DashboardSection>
       </section>
+
+      <Modal open={Boolean(selectedCandidate)} title="Secure Access Request" onClose={() => setSelectedCandidate(null)}>
+        <div className="grid gap-5">
+          <div className="rounded-2xl border border-primary/20 bg-slate-50 p-4">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 h-5 w-5 text-primary" aria-hidden="true" />
+              <div>
+                <p className="font-semibold text-slate-950">Candidate-controlled sharing</p>
+                <p className="mt-2 text-sm leading-6 text-slate-500">
+                  This request asks the candidate to approve profile visibility. Identity and contact details remain hidden
+                  until consent is granted.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className="text-[13px] font-medium text-slate-600">Reason for request</label>
+            <Textarea className="mt-2" defaultValue={`Requesting profile access for ${selectedCandidate ?? "candidate"} after strong AI match and verified credential fit.`} />
+          </div>
+          <Button onClick={() => setSelectedCandidate(null)}>
+            <Send className="mr-2 h-4 w-4" aria-hidden="true" />
+            Send Access Request
+          </Button>
+          <div className="flex items-center gap-2 text-[13px] text-slate-500">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            Request will be logged for audit and candidate review.
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
