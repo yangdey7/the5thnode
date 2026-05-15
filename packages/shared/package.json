@@ -1,0 +1,11 @@
+{
+  "name": "@drukcred/shared",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@drukcred/types": "file:../types"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
