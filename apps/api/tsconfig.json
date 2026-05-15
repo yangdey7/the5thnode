@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "rootDir": "../..",
+    "noEmit": true,
+    "paths": {
+      "@drukcred/shared": ["../../packages/shared/src/index.ts"],
+      "@drukcred/types": ["../../packages/types/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "drizzle.config.ts"]
+}
