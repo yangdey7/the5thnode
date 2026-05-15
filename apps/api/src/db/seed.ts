@@ -56,7 +56,7 @@ async function upsertDemoUsers() {
 
 async function seed() {
   const userByNdi = await upsertDemoUsers();
-  const candidate = userByNdi.get("NDI-CAND-001");
+  const candidate = userByNdi.get("1234");
   const institutionUser = userByNdi.get("NDI-INST-001");
   const employer = userByNdi.get("NDI-EMP-001");
 
@@ -97,7 +97,7 @@ async function seed() {
       mimeType: "application/pdf",
       size: 128000,
       rawText:
-        "Karma Dorji is a Computer Science graduate skilled in TypeScript, React, Next.js, Express.js, PostgreSQL, Docker, Git, and Data Analysis.",
+        "Dorji Sonam is a Computer Science graduate skilled in TypeScript, React, Next.js, Express.js, PostgreSQL, Docker, Git, and Data Analysis.",
       summary:
         "Computer Science graduate skilled in TypeScript, React, Next.js, Express.js, PostgreSQL, Docker, Git, and Data Analysis.",
       skills: [
@@ -168,7 +168,7 @@ async function seedJobs(employerId: string) {
       const [candidate] = await db
         .select()
         .from(users)
-        .where(eq(users.ndiId, "NDI-CAND-001"))
+        .where(eq(users.ndiId, "1234"))
         .limit(1);
 
       if (candidate) {

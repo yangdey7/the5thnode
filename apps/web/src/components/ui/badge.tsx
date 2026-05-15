@@ -31,26 +31,69 @@ function Badge({ className, variant, ...props }: BadgeProps) {
   return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
 
+type StatusBadgeStatus =
+  | "active"
+  | "verified"
+  | "valid"
+  | "approved"
+  | "pending"
+  | "revoked"
+  | "expired"
+  | "reissued"
+  | "rejected"
+  | "closed"
+  | "reviewed"
+  | "accepted"
+  | "disabled"
+  | "not_found";
+
 type StatusBadgeProps = {
-  status: "verified" | "pending" | "revoked" | "expired";
+  status: StatusBadgeStatus;
   label?: string;
   className?: string;
 };
 
-const statusIcons = {
+const statusIcons: Record<StatusBadgeStatus, typeof CheckCircle2> = {
+  active: CheckCircle2,
   verified: CheckCircle2,
+  valid: CheckCircle2,
+  approved: CheckCircle2,
+  accepted: CheckCircle2,
   pending: Clock3,
+  reviewed: Clock3,
+  reissued: RotateCcw,
   revoked: XCircle,
-  expired: RotateCcw
+  expired: RotateCcw,
+  rejected: XCircle,
+  closed: XCircle,
+  disabled: XCircle,
+  not_found: XCircle
+};
+
+const statusVariant: Record<StatusBadgeStatus, "verified" | "pending" | "revoked" | "expired"> = {
+  active: "verified",
+  verified: "verified",
+  valid: "verified",
+  approved: "verified",
+  accepted: "verified",
+  pending: "pending",
+  reviewed: "pending",
+  reissued: "expired",
+  revoked: "revoked",
+  expired: "expired",
+  rejected: "revoked",
+  closed: "revoked",
+  disabled: "revoked",
+  not_found: "revoked"
 };
 
 export function StatusBadge({ status, label, className }: StatusBadgeProps) {
   const Icon = statusIcons[status];
 
   return (
-    <Badge variant={status} className={cn("gap-1.5", className)}>
+    <Badge variant={statusVariant[status]} className={cn("gap-1.5 capitalize", className)}>
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      {label ?? status}
+      {label ?? status.replace("_", " ")}
     </Badge>
   );
 }

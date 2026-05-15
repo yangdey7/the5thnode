@@ -28,10 +28,20 @@ services:
       JWT_SECRET: local-demo-secret
       FRONTEND_PUBLIC_URL: http://localhost:3000
       CORS_ORIGIN: http://localhost:3000
+      NDI_AUTH_BASE_URL: ${NDI_AUTH_BASE_URL:-https://staging.bhutanndi.com}
+      NDI_CLIENT_BASE_URL: ${NDI_CLIENT_BASE_URL:-https://demo-client.bhutanndi.com}
+      NDI_CLIENT_ID: ${NDI_CLIENT_ID:-}
+      NDI_CLIENT_SECRET: ${NDI_CLIENT_SECRET:-}
+      NDI_LOGIN_SCHEMA_NAME: ${NDI_LOGIN_SCHEMA_NAME:-}
+      NDI_WEBHOOK_PUBLIC_URL: ${NDI_WEBHOOK_PUBLIC_URL:-}
+      NDI_WEBHOOK_ID: ${NDI_WEBHOOK_ID:-drukcred-demo}
+      NDI_WEBHOOK_CLIENT_ID: ${NDI_WEBHOOK_CLIENT_ID:-drukcred-webhook}
+      NDI_WEBHOOK_CLIENT_SECRET: ${NDI_WEBHOOK_CLIENT_SECRET:-}
     ports:
       - "4000:4000"
     volumes:
       - api-uploads:/app/apps/api/uploads
+    command: sh -c "bun run db:migrate && bun run db:seed && bun run start"
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,24 +1,32 @@
 "use client";
 
 import { ShieldCheck } from "lucide-react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { roleOptions } from "@/constants/roles";
+import { Modal } from "@/components/ui/modal";
+import { roleLabels, roleOptions } from "@/constants/roles";
 import { LoginVisual } from "@/features/auth/components/login-visual";
 import { RoleSelectionCard } from "@/features/auth/components/role-selection-card";
 import { useAuthStore } from "@/features/auth/store";
-import { getRoleDashboardPath, type Role } from "@/types";
+import { getErrorMessage } from "@/services/api-client";
+import { createNdiLoginSession, getNdiLoginSession, verifyNdiLoginSession } from "@/services/auth-service";
+import { getRoleDashboardPath, type NdiLoginSession, type Role } from "@/types";
 
 export function LoginExperience() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isHydrated, loginWithRole, user } = useAuthStore();
+  const { isHydrated, setSession, user } = useAuthStore();
   const [selectedRole, setSelectedRole] = useState<Role>("candidate");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [ndiSession, setNdiSession] = useState<NdiLoginSession | null>(null);
   const nextPath = useMemo(() => searchParams.get("next"), [searchParams]);
 
   useEffect(() => {
@@ -27,15 +35,77 @@ export function LoginExperience() {
     }
   }, [isHydrated, router, user]);
 
-  function handleLogin() {
-    const loggedInUser = loginWithRole(selectedRole);
+  const completeLogin = useCallback(
+    (session: { user: { role: Role } } & Parameters<typeof setSession>[0]) => {
+      const loggedInUser = setSession(session);
 
-    if (nextPath && /^\/(admin|candidate|institution|employer)(\/|\?|$)/.test(nextPath)) {
-      router.replace(nextPath);
+      if (nextPath && /^\/(admin|candidate|institution|employer)(\/|\?|$)/.test(nextPath)) {
+        router.replace(nextPath);
+        return;
+      }
+
+      router.replace(getRoleDashboardPath(loggedInUser.role));
+    },
+    [nextPath, router, setSession]
+  );
+
+  useEffect(() => {
+    if (!ndiSession || ndiSession.mode !== "ndi" || ndiSession.status !== "pending") {
       return;
     }
 
-    router.replace(getRoleDashboardPath(loggedInUser.role));
+    const intervalId = window.setInterval(async () => {
+      try {
+        const latestSession = await getNdiLoginSession(ndiSession.sessionId);
+        setNdiSession(latestSession);
+
+        if (latestSession.status === "approved" && latestSession.auth) {
+          completeLogin(latestSession.auth);
+        }
+      } catch (error) {
+        setLoginError(getErrorMessage(error));
+      }
+    }, 2500);
+
+    return () => window.clearInterval(intervalId);
+  }, [completeLogin, ndiSession]);
+
+  async function handleLogin() {
+    setIsSubmitting(true);
+    setLoginError(null);
+
+    try {
+      const session = await createNdiLoginSession(selectedRole);
+      setNdiSession(session);
+    } catch (error) {
+      setLoginError(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleDemoVerify() {
+    if (!ndiSession) {
+      return;
+    }
+
+    setIsVerifying(true);
+    setLoginError(null);
+
+    try {
+      const session = await verifyNdiLoginSession(ndiSession.sessionId);
+      completeLogin(session);
+    } catch (error) {
+      setLoginError(getErrorMessage(error));
+    } finally {
+      setIsVerifying(false);
+    }
+  }
+
+  function handleCloseNdiModal() {
+    if (!isVerifying) {
+      setNdiSession(null);
+    }
   }
 
   return (
@@ -80,15 +150,87 @@ export function LoginExperience() {
 
               <div className="mt-12 rounded-2xl border border-primary/20 bg-slate-50 p-4">
                 <p className="mb-4 text-center text-[13px] font-medium text-slate-500">Continue with verified identity</p>
-                <Button className="h-12 w-full" onClick={handleLogin} disabled={!isHydrated}>
+                <Button className="h-12 w-full" onClick={handleLogin} disabled={!isHydrated || isSubmitting}>
                   <ShieldCheck className="mr-2 h-5 w-5" aria-hidden="true" />
-                  Login with Bhutan NDI
+                  {isSubmitting ? "Generating secure QR..." : "Login with Bhutan NDI"}
                 </Button>
+                {loginError ? (
+                  <p className="mt-4 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] leading-5 text-slate-600">
+                    {loginError}
+                  </p>
+                ) : null}
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
+
+      <Modal open={Boolean(ndiSession)} title="Scan with Bhutan NDI" onClose={handleCloseNdiModal}>
+        {ndiSession ? (
+          <div className="grid gap-5">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
+              <Image
+                src={ndiSession.qrCodeDataUrl}
+                alt="Bhutan NDI login QR code"
+                width={224}
+                height={224}
+                unoptimized
+                className="mx-auto h-56 w-56 rounded-xl bg-white p-2 shadow-sm"
+              />
+              <p className="mt-4 text-sm font-semibold text-slate-900">
+                {roleLabels[selectedRole]} verification request
+              </p>
+              {ndiSession.demoUser ? (
+                <p className="mt-1 text-[13px] text-slate-500">
+                  Demo identity: {ndiSession.demoUser.name} ({ndiSession.demoUser.ndiId})
+                </p>
+              ) : null}
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <p className="text-sm font-semibold text-slate-900">
+                {ndiSession.mode === "ndi" ? "Bhutan NDI Demo app verification" : "Local demo verification"}
+              </p>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                {ndiSession.mode === "ndi"
+                  ? "Scan this QR with the Bhutan NDI Demo app. After approval, the backend receives the proof over the configured webhook and this page signs you in automatically."
+                  : "NDI credentials are not configured yet, so this QR is a local fallback. Use the demo verification button to simulate mobile approval."}
+              </p>
+              {ndiSession.mode === "ndi" && ndiSession.deepLinkURL ? (
+                <a
+                  href={ndiSession.deepLinkURL}
+                  className="mt-4 inline-flex text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  Open Bhutan NDI Demo app
+                </a>
+              ) : null}
+              {ndiSession.mode === "ndi" && !ndiSession.webhookSubscribed ? (
+                <p className="mt-3 rounded-xl border border-brand-gold/30 bg-brand-gold/10 px-3 py-2 text-[13px] leading-5 text-slate-700">
+                  QR creation is real, but login completion needs webhook env values so the wallet proof can reach this API.
+                </p>
+              ) : null}
+              <p className="mt-3 text-[13px] text-slate-500">
+                Expires at {new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit" }).format(new Date(ndiSession.expiresAt))}
+              </p>
+            </div>
+
+            <Button className="h-12 w-full" onClick={handleDemoVerify} disabled={isVerifying}>
+              <ShieldCheck className="mr-2 h-5 w-5" aria-hidden="true" />
+              {isVerifying
+                ? "Checking verification..."
+                : ndiSession.mode === "ndi"
+                  ? "Check NDI Approval"
+                  : "Verify with Demo NDI App"}
+            </Button>
+
+            {loginError ? (
+              <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] leading-5 text-slate-600">
+                {loginError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </section>
   );
 }

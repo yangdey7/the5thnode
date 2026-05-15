@@ -25,31 +25,43 @@ export const roleIcons: Record<Role, LucideIcon> = {
 
 export const demoUsers: Record<Role, User> = {
   candidate: {
-    id: "dc-candidate-001",
-    name: "Karma Dorji",
-    email: "karma.dorji@drukcred.bt",
+    id: "demo-candidate",
+    ndiId: "1234",
+    name: "Dorji Sonam",
+    email: "dorji.sonam@example.bt",
+    phone: "+975-17111111",
     role: "candidate",
+    status: "active",
     organization: "Verified Candidate"
   },
   institution: {
-    id: "dc-institution-001",
-    name: "Sonam Choden",
+    id: "demo-institution",
+    ndiId: "NDI-INST-001",
+    name: "Royal Thimphu College",
     email: "registrar@rtc.bt",
+    phone: "+975-17222222",
     role: "institution",
+    status: "active",
     organization: "Royal Thimphu College"
   },
   employer: {
-    id: "dc-employer-001",
-    name: "Pema Wangchuk",
-    email: "talent@drukjobs.bt",
+    id: "demo-employer",
+    ndiId: "NDI-EMP-001",
+    name: "Bhutan Tech Solutions",
+    email: "hr@bhutantech.bt",
+    phone: "+975-17333333",
     role: "employer",
-    organization: "Druk Talent Partners"
+    status: "active",
+    organization: "Bhutan Tech Solutions"
   },
   admin: {
-    id: "dc-admin-001",
-    name: "Platform Admin",
+    id: "demo-admin",
+    ndiId: "NDI-ADMIN-001",
+    name: "System Admin",
     email: "admin@drukcred.bt",
+    phone: null,
     role: "admin",
+    status: "active",
     organization: "DrukCred Trust Office"
   }
 };
