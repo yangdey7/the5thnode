@@ -1,5 +1,8 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:4000/api";
+const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+
+export const API_BASE_URL = configuredApiBaseUrl
+  ? configuredApiBaseUrl.replace(/\/$/, "")
+  : "http://localhost:4000/api";
 
 type ApiRequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
@@ -18,9 +21,12 @@ export class ApiRequestError extends Error {
   }
 }
 
-function readErrorPayload(payload: unknown) {
+function readErrorPayload(payload: unknown, status: number) {
   if (!payload || typeof payload !== "object") {
-    return { message: "Request failed", code: undefined };
+    return {
+      message: `Request failed with status ${status}`,
+      code: undefined
+    };
   }
 
   if ("error" in payload) {
@@ -31,7 +37,7 @@ function readErrorPayload(payload: unknown) {
         message:
           "message" in error
             ? String((error as { message?: unknown }).message)
-            : "Request failed",
+            : `Request failed with status ${status}`,
         code:
           "code" in error
             ? String((error as { code?: unknown }).code)
@@ -41,7 +47,7 @@ function readErrorPayload(payload: unknown) {
   }
 
   return {
-    message: "message" in payload ? String((payload as { message?: unknown }).message) : "Request failed",
+    message: "message" in payload ? String((payload as { message?: unknown }).message) : `Request failed with status ${status}`,
     code: "code" in payload ? String((payload as { code?: unknown }).code) : undefined
   };
 }
@@ -68,7 +74,7 @@ export async function apiRequest<TResponse>(path: string, options: ApiRequestOpt
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const { message, code } = readErrorPayload(payload);
+    const { message, code } = readErrorPayload(payload, response.status);
 
     throw new ApiRequestError(message, response.status, code);
   }
