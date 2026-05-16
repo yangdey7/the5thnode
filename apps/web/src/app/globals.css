@@ -67,23 +67,6 @@
     text-wrap: balance;
   }
 
-  .drukcred-hero {
-    background:
-      radial-gradient(
-        circle at 72% 45%,
-        rgba(94, 216, 163, 0.2),
-        transparent 30%
-      ),
-      radial-gradient(
-        circle at 15% 18%,
-        rgba(94, 216, 163, 0.16),
-        transparent 26%
-      ),
-      linear-gradient(145deg, #0f1724 0%, #111827 56%, #182535 100%);
-    background-size: 160% 160%;
-    animation: hero-shift 12s ease-in-out infinite;
-  }
-
   .glass-panel {
     background: rgba(255, 255, 255, 0.12);
     border: 1px solid rgba(255, 255, 255, 0.18);
@@ -101,14 +84,6 @@
     animation: skeleton-shimmer 1.4s ease-in-out infinite;
   }
 
-  .hero-float {
-    animation: hero-float 5s ease-in-out infinite;
-  }
-
-  .hero-float-delayed {
-    animation: hero-float 6s ease-in-out 800ms infinite;
-  }
-
   .toast-enter {
     animation: toast-enter 220ms ease-out both;
   }
@@ -119,28 +94,6 @@
 
   .unlock-pop {
     animation: unlock-pop 420ms ease-out both;
-  }
-}
-
-@keyframes hero-shift {
-  0%,
-  100% {
-    background-position: 0% 45%;
-  }
-
-  50% {
-    background-position: 100% 55%;
-  }
-}
-
-@keyframes hero-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-
-  50% {
-    transform: translateY(-8px);
   }
 }
 

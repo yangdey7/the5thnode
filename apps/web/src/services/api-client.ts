@@ -84,6 +84,17 @@ export async function apiRequest<TResponse>(path: string, options: ApiRequestOpt
 
 export function getErrorMessage(error: unknown) {
   if (error instanceof ApiRequestError) {
+    if (
+      error.code === "ndi_config_incomplete" ||
+      error.code === "ndi_issuer_config_incomplete"
+    ) {
+      return "Bhutan NDI services are not available right now. Please contact the system administrator.";
+    }
+
+    if (error.status === 404 && error.code?.endsWith("user_not_found")) {
+      return "No NDI profile is configured for the selected role.";
+    }
+
     return error.message;
   }
 

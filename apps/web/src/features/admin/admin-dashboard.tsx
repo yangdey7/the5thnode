@@ -507,7 +507,7 @@ function AdminInstitutionsSection({
     <DashboardSection
       eyebrow="Institutions"
       title="Institution Management"
-      description="Review issuer and employer-backed institution records seeded for the demo workflow."
+      description="Review issuer and employer-backed institution records before they can operate on DrukCred."
     >
       <Card>
         <CardContent className="p-6">

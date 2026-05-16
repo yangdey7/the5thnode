@@ -18,6 +18,7 @@ import {
   hasApprovedConsent,
 } from "../../services/verification.service";
 import { toDate } from "../../utils/dates";
+import { verificationQrCodeOptions } from "../../utils/verification-qr";
 
 export const credentialsRouter = Router();
 
@@ -184,7 +185,10 @@ credentialsRouter.post(
       salt,
     });
     const hash = hashCredentialInput(hashInput);
-    const qrUrl = await QRCode.toDataURL(verificationUrl);
+    const qrUrl = await QRCode.toDataURL(
+      verificationUrl,
+      verificationQrCodeOptions,
+    );
 
     const [credential] = await db
       .insert(credentials)

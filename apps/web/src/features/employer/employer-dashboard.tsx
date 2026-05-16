@@ -105,17 +105,18 @@ export function EmployerDashboard() {
     null,
   );
   const [accessReason, setAccessReason] = useState("");
-  const [skills, setSkills] = useState(["React", "TypeScript", "Next.js"]);
+  const [skills, setSkills] = useState<string[]>([]);
+  const [skillInput, setSkillInput] = useState("");
   const [jobDraft, setJobDraft] = useState<CreateJobInput>({
-    title: "Frontend Developer",
-    description:
-      "Build polished government-tech dashboards with React, TypeScript, and TailwindCSS.",
-    location: "Thimphu",
+    title: "",
+    description: "",
+    location: "",
     employmentType: "full_time",
-    requiredSkills: ["React", "TypeScript", "Next.js"],
-    preferredSkills: ["TailwindCSS", "UI Design"],
-    minimumGpa: "60",
+    requiredSkills: [],
+    preferredSkills: [],
+    minimumGpa: null,
   });
+  const [dashboardJobAttempted, setDashboardJobAttempted] = useState(false);
   const addToast = useToastStore((state) => state.addToast);
   const jobsQuery = useQuery({
     queryKey: ["employer", "jobs"],
@@ -142,10 +143,23 @@ export function EmployerDashboard() {
   const modalCandidateName = selectedCandidate
     ? getCandidateDisplayName(selectedCandidate)
     : "Candidate";
+  const dashboardJobError = getJobFormError(jobDraft);
   const dashboardJobMutation = useMutation({
     mutationFn: createJob,
     onSuccess: async (job) => {
       await queryClient.invalidateQueries({ queryKey: ["employer", "jobs"] });
+      setDashboardJobAttempted(false);
+      setSkills([]);
+      setSkillInput("");
+      setJobDraft({
+        title: "",
+        description: "",
+        location: "",
+        employmentType: "full_time",
+        requiredSkills: [],
+        preferredSkills: [],
+        minimumGpa: null,
+      });
       addToast({
         tone: "success",
         title: "Job Posted",
@@ -233,6 +247,21 @@ export function EmployerDashboard() {
 
   if (activeSlug === "settings") {
     return <DashboardSettingsPage />;
+  }
+
+  function addSkillToDraft() {
+    const skill = skillInput.trim();
+
+    if (!skill) {
+      return;
+    }
+
+    setSkills((current) =>
+      [...current, skill].filter(
+        (item, index, list) => list.indexOf(item) === index,
+      ),
+    );
+    setSkillInput("");
   }
 
   if (activeSlug === "job-posts") {
@@ -380,7 +409,7 @@ export function EmployerDashboard() {
         <DashboardSection
           eyebrow="Job posts"
           title="Create Job"
-          description="Modern SaaS form foundation for job posting and AI matching inputs."
+          description="Create a role and use verified skills and credentials for matching."
         >
           <Card>
             <CardContent className="grid gap-4 p-6">
@@ -391,6 +420,7 @@ export function EmployerDashboard() {
                 <Input
                   className="mt-2"
                   value={jobDraft.title}
+                  placeholder="Role title"
                   onChange={(event) =>
                     setJobDraft((current) => ({
                       ...current,
@@ -406,6 +436,7 @@ export function EmployerDashboard() {
                 <Textarea
                   className="mt-2"
                   value={jobDraft.description}
+                  placeholder="Describe the role, responsibilities, and requirements."
                   onChange={(event) =>
                     setJobDraft((current) => ({
                       ...current,
@@ -422,6 +453,7 @@ export function EmployerDashboard() {
                   <Input
                     className="mt-2"
                     value={jobDraft.location}
+                    placeholder="Work location"
                     onChange={(event) =>
                       setJobDraft((current) => ({
                         ...current,
@@ -461,35 +493,48 @@ export function EmployerDashboard() {
                       {skill}
                     </Badge>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSkills((current) =>
-                        [...current, "UI Design"].filter(
-                          (item, index, list) => list.indexOf(item) === index,
-                        ),
-                      );
-                      addToast({
-                        tone: "info",
-                        title: "Skill Added",
-                        description: "UI Design was added to the job requirements.",
-                      });
-                    }}
-                    className="inline-flex items-center rounded-full border border-primary/20 px-3 py-1 text-xs font-semibold text-primary"
-                  >
-                    <Plus className="mr-1 h-3 w-3" aria-hidden="true" />
-                    Add skill
-                  </button>
+                  <div className="flex min-w-48 flex-1 gap-2">
+                    <Input
+                      className="h-8"
+                      value={skillInput}
+                      placeholder="Add required skill"
+                      onChange={(event) => setSkillInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          addSkillToDraft();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={addSkillToDraft}
+                    >
+                      <Plus className="mr-1 h-3 w-3" aria-hidden="true" />
+                      Add
+                    </Button>
+                  </div>
                 </div>
               </div>
               <Button
                 disabled={dashboardJobMutation.isPending}
-                onClick={() =>
+                onClick={() => {
+                  setDashboardJobAttempted(true);
+
+                  if (dashboardJobError) {
+                    return;
+                  }
+
                   dashboardJobMutation.mutate({
                     ...jobDraft,
+                    title: jobDraft.title.trim(),
+                    description: jobDraft.description.trim(),
+                    location: jobDraft.location.trim(),
                     requiredSkills: skills,
-                  })
-                }
+                  });
+                }}
               >
                 <BriefcaseBusiness
                   className="mr-2 h-4 w-4"
@@ -497,6 +542,11 @@ export function EmployerDashboard() {
                 />
                 {dashboardJobMutation.isPending ? "Posting Job..." : "Post Job"}
               </Button>
+              {dashboardJobAttempted && dashboardJobError ? (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {dashboardJobError}
+                </p>
+              ) : null}
             </CardContent>
           </Card>
         </DashboardSection>
@@ -854,6 +904,36 @@ function splitSkills(value: string) {
     .filter(Boolean);
 }
 
+function getJobFormError(input: {
+  title: string;
+  description: string;
+  minimumGpa?: string | null;
+}) {
+  if (input.title.trim().length < 2) {
+    return "Enter a job title with at least 2 characters.";
+  }
+
+  if (input.description.trim().length < 10) {
+    return "Enter a job description with at least 10 characters.";
+  }
+
+  const minimumGpa = input.minimumGpa?.trim();
+
+  if (minimumGpa) {
+    const parsedMinimum = Number(minimumGpa);
+
+    if (
+      !Number.isFinite(parsedMinimum) ||
+      parsedMinimum < 0 ||
+      parsedMinimum > 100
+    ) {
+      return "Minimum percentage must be a number from 0 to 100.";
+    }
+  }
+
+  return null;
+}
+
 function EmployerJobsSection({
   jobs,
   loading,
@@ -866,17 +946,31 @@ function EmployerJobsSection({
   onCreated: () => void;
 }) {
   const [form, setForm] = useState({
-    title: "Frontend Developer",
-    description: "Build modern frontend applications using React and TypeScript.",
-    location: "Thimphu",
+    title: "",
+    description: "",
+    location: "",
     employmentType: "full_time",
-    requiredSkills: "TypeScript, React, HTML, CSS",
-    preferredSkills: "Next.js, TailwindCSS",
-    minimumGpa: "60",
+    requiredSkills: "",
+    preferredSkills: "",
+    minimumGpa: "",
   });
+  const [formAttempted, setFormAttempted] = useState(false);
+  const formError = getJobFormError(form);
   const jobMutation = useMutation({
     mutationFn: (input: CreateJobInput) => createJob(input),
-    onSuccess: onCreated,
+    onSuccess: () => {
+      setFormAttempted(false);
+      setForm({
+        title: "",
+        description: "",
+        location: "",
+        employmentType: "full_time",
+        requiredSkills: "",
+        preferredSkills: "",
+        minimumGpa: "",
+      });
+      onCreated();
+    },
   });
 
   function updateForm(key: keyof typeof form, value: string) {
@@ -896,14 +990,21 @@ function EmployerJobsSection({
               className="grid gap-4 p-6"
               onSubmit={(event) => {
                 event.preventDefault();
+
+                setFormAttempted(true);
+
+                if (formError) {
+                  return;
+                }
+
                 jobMutation.mutate({
-                  title: form.title,
-                  description: form.description,
-                  location: form.location,
-                  employmentType: form.employmentType,
+                  title: form.title.trim(),
+                  description: form.description.trim(),
+                  location: form.location.trim(),
+                  employmentType: form.employmentType.trim(),
                   requiredSkills: splitSkills(form.requiredSkills),
                   preferredSkills: splitSkills(form.preferredSkills),
-                  minimumGpa: form.minimumGpa || null,
+                  minimumGpa: form.minimumGpa.trim() || null,
                 });
               }}
             >
@@ -914,6 +1015,7 @@ function EmployerJobsSection({
                 <Input
                   className="mt-2"
                   value={form.title}
+                  placeholder="Role title"
                   onChange={(event) => updateForm("title", event.target.value)}
                 />
               </div>
@@ -924,6 +1026,7 @@ function EmployerJobsSection({
                 <Textarea
                   className="mt-2"
                   value={form.description}
+                  placeholder="Describe the role, responsibilities, and requirements."
                   onChange={(event) =>
                     updateForm("description", event.target.value)
                   }
@@ -937,6 +1040,7 @@ function EmployerJobsSection({
                   <Input
                     className="mt-2"
                     value={form.location}
+                    placeholder="Work location"
                     onChange={(event) => updateForm("location", event.target.value)}
                   />
                 </div>
@@ -959,7 +1063,7 @@ function EmployerJobsSection({
                   <Input
                     className="mt-2"
                     value={form.minimumGpa}
-                    placeholder="60"
+                    placeholder="0-100"
                     onChange={(event) =>
                       updateForm("minimumGpa", event.target.value)
                     }
@@ -974,6 +1078,7 @@ function EmployerJobsSection({
                   <Input
                     className="mt-2"
                     value={form.requiredSkills}
+                    placeholder="Comma-separated skills"
                     onChange={(event) =>
                       updateForm("requiredSkills", event.target.value)
                     }
@@ -986,12 +1091,18 @@ function EmployerJobsSection({
                   <Input
                     className="mt-2"
                     value={form.preferredSkills}
+                    placeholder="Comma-separated skills"
                     onChange={(event) =>
                       updateForm("preferredSkills", event.target.value)
                     }
                   />
                 </div>
               </div>
+              {formAttempted && formError ? (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {formError}
+                </p>
+              ) : null}
               {jobMutation.error ? (
                 <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                   {getErrorMessage(jobMutation.error)}

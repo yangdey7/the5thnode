@@ -127,7 +127,7 @@ function getConsentReason(request: ConsentRequest) {
 
   return (
     request.message ??
-    "The employer requested access after reviewing anonymized matching signals."
+    "The employer requested access after reviewing your verified skills and credential summary."
   );
 }
 
@@ -375,7 +375,7 @@ export function CandidateDashboard() {
         addToast({
           tone: "info",
           title: "Consent Rejected",
-          description: `${employerName} will continue seeing anonymized candidate data only.`,
+          description: `${employerName} will continue seeing only your limited matching summary.`,
         });
       },
       onError: (error) => {
@@ -722,7 +722,7 @@ export function CandidateDashboard() {
                         {credential.institutionName ?? "Verified issuer"}
                       </p>
                     </div>
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#5ED8A5]/30 bg-[#5ED8A5]/10 text-[#5ED8A5] shadow-sm">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#5ED8A3]/30 bg-[#5ED8A3]/10 text-[#5ED8A3] shadow-sm">
                       <QrCode className="h-5 w-5" aria-hidden="true" />
                     </div>
                   </div>
@@ -964,7 +964,7 @@ export function CandidateDashboard() {
       <DashboardSection
         eyebrow="Consent history"
         title="Recent Consent Decisions"
-        description="A public-audit-friendly trail of candidate-controlled access decisions for the demo flow."
+        description="A public-audit-friendly trail of candidate-controlled access decisions."
       >
         {completedRequests.length > 0 ? (
           <div className="grid gap-3">
@@ -1508,10 +1508,10 @@ function CandidateDegreeRequestsSection({
 }: CandidateDegreeRequestsSectionProps) {
   const [form, setForm] = useState<CreateDegreeRequestInput>({
     requestType: "degree",
-    programName: "Computer Science",
+    programName: "",
     sourceInstitution: "",
     sourceDegreeTitle: "",
-    targetCredentialTitle: "Academic Certificate",
+    targetCredentialTitle: "",
     gradingCountry: null,
     gradingScale: null,
     gradeValue: null,
@@ -1630,7 +1630,7 @@ function CandidateDegreeRequestsSection({
                     onChange={(event) =>
                       updateForm("programName", event.target.value)
                     }
-                    placeholder="Computer Science"
+                    placeholder="Program name"
                     required
                   />
                 </div>
@@ -1645,7 +1645,7 @@ function CandidateDegreeRequestsSection({
                       onChange={(event) =>
                         updateForm("sourceInstitution", event.target.value)
                       }
-                      placeholder="Royal Thimphu College"
+                      placeholder="Issuing institution"
                     />
                   </div>
                   <div>
@@ -1658,7 +1658,7 @@ function CandidateDegreeRequestsSection({
                       onChange={(event) =>
                         updateForm("sourceDegreeTitle", event.target.value)
                       }
-                      placeholder="Bachelor of Computer Science"
+                      placeholder="Degree title"
                     />
                   </div>
                 </div>
@@ -1669,6 +1669,7 @@ function CandidateDegreeRequestsSection({
                   <Input
                     className="mt-2"
                     value={form.targetCredentialTitle}
+                    placeholder="Credential title to request"
                     onChange={(event) =>
                       updateForm("targetCredentialTitle", event.target.value)
                     }
@@ -1747,8 +1748,8 @@ function CandidateDegreeRequestsSection({
                           }
                           placeholder={
                             form.gradingScale === "canada_letter_grade"
-                              ? "A"
-                              : "8.2"
+                              ? "Letter grade"
+                              : "Numeric value"
                           }
                           required
                         />
@@ -1939,9 +1940,6 @@ function NdiClaimModal({
   const qrCodeDataUrl = isCredentialOfferReady
     ? session?.credInviteQrCodeDataUrl
     : session?.proofQrCodeDataUrl;
-  const qrPayload = isCredentialOfferReady
-    ? session?.credInviteURL
-    : session?.proofQrPayload;
   const deepLinkURL = isCredentialOfferReady
     ? session?.credentialOfferDeepLinkURL
     : session?.deepLinkURL;
@@ -1976,36 +1974,28 @@ function NdiClaimModal({
             </p>
             <p className="mt-1 text-[13px] leading-5 text-slate-500">
               {isCredentialOfferReady
-                ? "Scan this credential offer QR with the Bhutan NDI Demo app and accept the Academic Certificate."
-                : "Scan this proof request first. DrukCred reads only the wallet holder DID, then creates the credential offer."}
+                ? "Scan this credential offer QR with Bhutan NDI and accept the Academic Certificate."
+                : "Scan this identity request first. DrukCred reads only the wallet holder DID, then creates the credential offer."}
             </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-sm font-semibold text-slate-900">
-              {isCredentialOfferReady ? "Credential offer" : "Holder DID discovery"}
+              {isCredentialOfferReady ? "Credential offer" : "Identity confirmation"}
             </p>
             <p className="mt-2 text-sm leading-6 text-slate-500">
               {isCredentialOfferReady
-                ? "This QR encodes the exact credInviteURL returned by the NDI issue-credential API."
-                : "This QR encodes the proofRequestURL used to discover the holderDID needed by the NDI issuer API."}
+                ? "Approve the credential offer in Bhutan NDI to add it to your wallet."
+                : "Approve the identity request so DrukCred can prepare the credential offer for your wallet."}
             </p>
             {deepLinkURL ? (
               <a
                 href={deepLinkURL}
                 className="mt-4 inline-flex text-sm font-semibold text-primary underline-offset-4 hover:underline"
               >
-                Open Bhutan NDI Demo app
+                Open Bhutan NDI
               </a>
             ) : null}
-            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-              <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                {isCredentialOfferReady ? "credInviteURL" : "proofRequestURL"}
-              </p>
-              <p className="mt-1 break-all font-mono text-[12px] leading-5 text-slate-600">
-                {qrPayload ?? "Waiting for NDI response..."}
-              </p>
-            </div>
             {session.credentialData ? (
               <div className="mt-4 grid gap-2 rounded-xl border border-primary/15 bg-primary/5 p-3 text-sm">
                 {Object.entries(session.credentialData).map(([key, value]) => (
@@ -2020,7 +2010,8 @@ function NdiClaimModal({
             ) : null}
             {!session.natsSubscribed ? (
               <p className="mt-3 rounded-xl border border-brand-gold/30 bg-brand-gold/10 px-3 py-2 text-[13px] leading-5 text-slate-700">
-                QR creation is real, but this flow needs NDI_NATS_NKEY so wallet events can reach this API.
+                Credential delivery is waiting for wallet confirmation. If it
+                does not complete, contact the issuing institution.
               </p>
             ) : null}
             {session.error || error ? (
@@ -2055,7 +2046,7 @@ function NdiClaimModal({
                 : session.status === "credential_offer_created"
                   ? "Scan the credential offer QR and accept it in your Bhutan NDI wallet."
                   : session.status === "accepted"
-                    ? "The NDI event stream reported acceptance for this credential offer."
+                    ? "Your wallet confirmed acceptance for this credential offer."
                     : "Close this window and start a new issuing flow if needed."}
             </p>
           </div>

@@ -1,4 +1,5 @@
-import { AlertTriangle, BadgeCheck, Clock3, QrCode, RefreshCw, Search, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, BadgeCheck, QrCode, RefreshCw, Search, ShieldCheck, XCircle } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -6,8 +7,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { API_BASE_URL } from "@/services/api-client";
 import type { PublicCredentialVerification, VerificationStatus } from "@/types";
-
-const demoIssuedAt = new Date("2026-05-15T10:00:00.000Z").toISOString();
 
 const verificationConfig: Record<
   VerificationStatus,
@@ -56,50 +55,21 @@ async function getVerificationResult(credentialId: string) {
     });
 
     if (!response.ok) {
-      return getMockVerificationResult(credentialId);
+      return getEmptyVerificationResult();
     }
 
     return (await response.json()) as PublicCredentialVerification;
   } catch {
-    return getMockVerificationResult(credentialId);
+    return getEmptyVerificationResult();
   }
 }
 
-function getMockVerificationResult(credentialId: string): PublicCredentialVerification {
-  const id = credentialId.toLowerCase();
-  const result: VerificationStatus = id.includes("revoked")
-    ? "revoked"
-    : id.includes("expired")
-      ? "expired"
-      : id.includes("missing") || id.includes("not-found") || id.includes("unknown")
-        ? "not_found"
-        : "valid";
-
-  if (result === "not_found") {
-    return {
-      valid: false,
-      result,
-      status: "not_found",
-      credential: null,
-    };
-  }
-
+function getEmptyVerificationResult(): PublicCredentialVerification {
   return {
-    valid: result === "valid",
-    result,
-    status: result === "valid" ? "active" : result,
-    credential: {
-      id: credentialId,
-      title: "Bachelor of Computer Science",
-      credentialType: "Degree",
-      courseName: "Computer Science",
-      candidateName: "Private holder",
-      institutionName: "Royal Thimphu College",
-      issuedAt: demoIssuedAt,
-      expiresAt: result === "expired" ? "2026-04-01T00:00:00.000Z" : null,
-      hash: "7b42f0ac9d87e031c226c0c3a91f184d",
-      verificationUrl: `/verify/${credentialId}`,
-    },
+    valid: false,
+    result: "not_found",
+    status: "not_found",
+    credential: null,
   };
 }
 
@@ -142,7 +112,16 @@ export default async function VerifyCredentialPage({
                   <Badge variant="outline" className="bg-white/80 text-primary">
                     Public verification
                   </Badge>
-                  <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-950">{config.title}</h1>
+                  <div className="mt-4 flex items-center gap-3">
+                    <Image
+                      src="/drukcred-logo.svg"
+                      alt=""
+                      width={42}
+                      height={42}
+                      className="h-10 w-10 rounded-full"
+                    />
+                    <h1 className="text-3xl font-bold tracking-tight text-slate-950">{config.title}</h1>
+                  </div>
                   <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">{config.description}</p>
                 </div>
               </div>
@@ -152,7 +131,7 @@ export default async function VerifyCredentialPage({
 
           <section className="grid gap-6 p-6 sm:p-8 lg:grid-cols-[0.85fr_1.15fr]">
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-center">
-              <div className="mx-auto grid h-44 w-44 place-items-center rounded-2xl border border-[#5ED8A5]/30 bg-white text-[#5ED8A5] shadow-sm">
+              <div className="mx-auto grid h-44 w-44 place-items-center rounded-2xl border border-[#5ED8A3]/30 bg-white text-[#5ED8A3] shadow-sm">
                 <QrCode className="h-24 w-24" aria-hidden="true" />
               </div>
               <p className="mt-4 text-sm font-semibold text-slate-950">QR verification preview</p>

@@ -83,11 +83,6 @@ export type NdiLoginSession = {
   qrPayload: string;
   qrCodeDataUrl: string;
   natsSubscribed: boolean;
-  demoUser: {
-    ndiId: string;
-    name: string;
-    role: Role;
-  } | null;
   holderDid?: string;
   error?: string;
   auth?: AuthResponse;

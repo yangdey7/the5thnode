@@ -20,6 +20,7 @@ import {
   hashCredentialInput,
 } from "../services/hash.service";
 import { buildVerificationUrl } from "../services/verification.service";
+import { verificationQrCodeOptions } from "../utils/verification-qr";
 import { db, pool } from ".";
 
 const academicCertificateAttributes = [
@@ -354,7 +355,10 @@ async function upsertCredentialRecord({
     salt: createSalt(),
   });
   const hash = hashCredentialInput(hashInput);
-  const qrUrl = await QRCode.toDataURL(verificationUrl);
+  const qrUrl = await QRCode.toDataURL(
+    verificationUrl,
+    verificationQrCodeOptions,
+  );
 
   if (existingCredential) {
     await db

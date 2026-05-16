@@ -182,39 +182,29 @@ export function LoginExperience() {
               <p className="mt-4 text-sm font-semibold text-slate-900">
                 {roleLabels[selectedRole]} passwordless login request
               </p>
-              {ndiSession.demoUser ? (
-                <p className="mt-1 text-[13px] text-slate-500">
-                  Demo identity: {ndiSession.demoUser.name} ({ndiSession.demoUser.ndiId})
-                </p>
-              ) : null}
+              <p className="mt-1 text-[13px] text-slate-500">
+                Scan with Bhutan NDI to continue.
+              </p>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <p className="text-sm font-semibold text-slate-900">Bhutan NDI Demo app verification</p>
+              <p className="text-sm font-semibold text-slate-900">Bhutan NDI verification</p>
               <p className="mt-2 text-sm leading-6 text-slate-500">
-                Scan this QR with the Bhutan NDI Demo app. The QR encodes the exact proofRequestURL returned by the NDI
-                proof-request API. After approval, the backend receives the proof over NDI NATS and this page
-                signs you in automatically.
+                Approve the identity request in your wallet. DrukCred will sign
+                you in automatically after the verification is confirmed.
               </p>
               {ndiSession.deepLinkURL ? (
                 <a
                   href={ndiSession.deepLinkURL}
                   className="mt-4 inline-flex text-sm font-semibold text-primary underline-offset-4 hover:underline"
                 >
-                  Open Bhutan NDI Demo app
+                  Open Bhutan NDI
                 </a>
               ) : null}
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                  QR payload / proofRequestURL
-                </p>
-                <p className="mt-1 break-all font-mono text-[12px] leading-5 text-slate-600">
-                  {ndiSession.qrPayload}
-                </p>
-              </div>
               {!ndiSession.natsSubscribed ? (
                 <p className="mt-3 rounded-xl border border-brand-gold/30 bg-brand-gold/10 px-3 py-2 text-[13px] leading-5 text-slate-700">
-                  QR creation is real, but login completion needs NDI_NATS_NKEY so wallet proof events can reach this API.
+                  Verification is waiting for wallet approval. If it does not
+                  complete, contact the system administrator.
                 </p>
               ) : null}
               {ndiSession.error ? (

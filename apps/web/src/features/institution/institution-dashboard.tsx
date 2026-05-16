@@ -425,10 +425,12 @@ function InstitutionIssueCredential({
   issuedCredentials: Credential[];
   onIssued: () => void;
 }) {
-  const [candidateQuery, setCandidateQuery] = useState("Dorji Sonam");
+  const [candidateQuery, setCandidateQuery] = useState("");
   const [candidateResults, setCandidateResults] = useState<
     Array<Pick<User, "id" | "ndiId" | "name" | "role" | "status">>
   >([]);
+  const [candidateSearchAttempted, setCandidateSearchAttempted] =
+    useState(false);
   const [candidate, setCandidate] =
     useState<Pick<User, "id" | "ndiId" | "name" | "role" | "status"> | null>(
       null,
@@ -438,14 +440,13 @@ function InstitutionIssueCredential({
   );
   const [form, setForm] = useState<IssueCredentialInput>({
     candidateNdiId: "",
-    title: "Academic Certificate",
+    title: "",
     credentialType: "Academic Certificate",
-    courseName: "Computer Science",
-    gpa: "72.00",
-    cgpa: "72.00",
-    grade: "A",
-    description:
-      "Academic Certificate with Issuer Name, Student ID, Student Name, Title of Award, and College Name.",
+    courseName: "",
+    gpa: "",
+    cgpa: "",
+    grade: "",
+    description: "",
     issuedAt: new Date().toISOString(),
     expiresAt: null,
   });
@@ -453,9 +454,14 @@ function InstitutionIssueCredential({
     mutationFn: fetchCandidateDirectory,
     onSuccess: (results) => {
       setCandidateResults(results);
+
       if (results.length === 1) {
         selectCandidate(results[0]);
+        return;
       }
+
+      setCandidate(null);
+      setForm((current) => ({ ...current, candidateNdiId: "" }));
     },
   });
   const issueCredentialMutation = useMutation({
@@ -483,6 +489,22 @@ function InstitutionIssueCredential({
     }));
   }
 
+  function runCandidateSearch() {
+    setCandidateSearchAttempted(true);
+    candidateSearch.mutate(candidateQuery.trim());
+  }
+
+  function handleCandidateQueryChange(value: string) {
+    setCandidateQuery(value);
+
+    if (!value.trim()) {
+      setCandidateSearchAttempted(false);
+      setCandidateResults([]);
+      setCandidate(null);
+      setForm((current) => ({ ...current, candidateNdiId: "" }));
+    }
+  }
+
   return (
     <div className="grid gap-6">
       <DashboardSection
@@ -501,23 +523,30 @@ function InstitutionIssueCredential({
             <CardContent className="grid gap-4">
               <div>
                 <label className="text-[13px] font-medium text-slate-600">
-                  Candidate name
+                  Candidate name or NDI ID
                 </label>
-                <div className="mt-2 flex gap-2">
+                <form
+                  className="mt-2 flex gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    runCandidateSearch();
+                  }}
+                >
                   <Input
                     value={candidateQuery}
-                    onChange={(event) => setCandidateQuery(event.target.value)}
-                    placeholder="Dorji Sonam"
+                    onChange={(event) =>
+                      handleCandidateQueryChange(event.target.value)
+                    }
+                    placeholder="Search by name or NDI ID"
                   />
                   <Button
-                    type="button"
+                    type="submit"
                     disabled={candidateSearch.isPending}
-                    onClick={() => candidateSearch.mutate(candidateQuery)}
                   >
                     <Search className="mr-2 h-4 w-4" aria-hidden="true" />
-                    Search
+                    {candidateSearch.isPending ? "Searching..." : "Search"}
                   </Button>
-                </div>
+                </form>
               </div>
               {candidateSearch.error ? (
                 <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -550,6 +579,12 @@ function InstitutionIssueCredential({
                     );
                   })}
                 </div>
+              ) : candidateSearchAttempted && !candidateSearch.isPending ? (
+                <EmptyState
+                  icon={Search}
+                  title="No candidates found"
+                  description="Check the spelling, try another NDI ID, or ask the candidate to complete account setup first."
+                />
               ) : null}
               {candidate ? (
                 <div className="rounded-2xl border border-primary/20 bg-slate-50 p-4">
@@ -591,6 +626,7 @@ function InstitutionIssueCredential({
                   <Input
                     className="mt-2"
                     value={form.title}
+                    placeholder="Credential title"
                     onChange={(event) => updateForm("title", event.target.value)}
                   />
                 </div>
@@ -614,7 +650,7 @@ function InstitutionIssueCredential({
                     <Input
                       className="mt-2"
                       value={form.gpa}
-                      placeholder="72.00"
+                      placeholder="0-100"
                       onChange={(event) => updateForm("gpa", event.target.value)}
                     />
                   </div>
@@ -625,6 +661,7 @@ function InstitutionIssueCredential({
                     <Input
                       className="mt-2"
                       value={form.grade}
+                      placeholder="Grade"
                       onChange={(event) => updateForm("grade", event.target.value)}
                     />
                   </div>
@@ -636,6 +673,7 @@ function InstitutionIssueCredential({
                   <Input
                     className="mt-2"
                     value={form.courseName}
+                    placeholder="Course or program"
                     onChange={(event) => updateForm("courseName", event.target.value)}
                   />
                 </div>
@@ -646,6 +684,7 @@ function InstitutionIssueCredential({
                   <Textarea
                     className="mt-2"
                     value={form.description}
+                    placeholder="Credential description"
                     onChange={(event) =>
                       updateForm("description", event.target.value)
                     }

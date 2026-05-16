@@ -3,7 +3,6 @@
 import { Bell, ShieldCheck, UserRound } from "lucide-react";
 
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -45,7 +44,7 @@ export function DashboardSettingsPage() {
       <DashboardSection
         eyebrow="Account"
         title="Profile Details"
-        description="These settings are placeholders for the connected account management flow."
+        description="Account information is sourced from the authenticated NDI profile and role permissions."
       >
         <Card>
           <CardContent className="grid gap-5 p-6 lg:grid-cols-2">
@@ -93,9 +92,9 @@ export function DashboardSettingsPage() {
           },
           {
             title: "Profile Visibility",
-            description: "Role-specific profile visibility settings will be configured here.",
+            description: "Profile details are shared only after role-specific consent approval.",
             icon: UserRound,
-            status: "Default",
+            status: "Protected",
           },
         ].map((item) => {
           const Icon = item.icon;
@@ -113,9 +112,9 @@ export function DashboardSettingsPage() {
                 <CardDescription>{item.description}</CardDescription>
               </CardHeader>
               <CardContent>
-                <Button type="button" variant="outline" disabled>
-                  Configure
-                </Button>
+                <p className="text-sm leading-6 text-slate-500">
+                  Managed through DrukCred policy controls.
+                </p>
               </CardContent>
             </Card>
           );
