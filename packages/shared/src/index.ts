@@ -43,10 +43,10 @@ export const verificationResults = [
 
 export const demoUsers = [
   {
-    ndiId: "NDI-CAND-001",
-    name: "Karma Dorji",
+    ndiId: "1234",
+    name: "Dorji Sonam",
     role: "candidate",
-    email: "karma.dorji@example.bt",
+    email: "dorji.sonam@example.bt",
     phone: "+975-17111111",
   },
   {
