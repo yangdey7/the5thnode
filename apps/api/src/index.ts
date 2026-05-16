@@ -9,13 +9,14 @@ import { applicationsRouter } from "./modules/applications/routes";
 import { authRouter } from "./modules/auth/routes";
 import { consentRouter } from "./modules/consent/routes";
 import { credentialsRouter } from "./modules/credentials/routes";
+import { dashboardRouter } from "./modules/dashboard/routes";
 import { degreeRequestsRouter } from "./modules/degree-requests/routes";
 import { jobsRouter } from "./modules/jobs/routes";
 import { matchingRouter } from "./modules/matching/routes";
 import { resumesRouter } from "./modules/resumes/routes";
 import { usersRouter } from "./modules/users/routes";
 import { verificationRouter } from "./modules/verification/routes";
-import { errorHandler, notFoundHandler } from "./middleware/error";
+import { asyncHandler, errorHandler, notFoundHandler } from "./middleware/error";
 import { authRateLimit, verifyRateLimit } from "./middleware/rateLimit";
 
 const app = express();
@@ -38,7 +39,22 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+app.get(
+  "/api/health/ready",
+  asyncHandler(async (_req, res) => {
+    await pool.query("select 1");
+
+    res.json({
+      status: "ready",
+      service: "drukcred-api",
+      database: "ok",
+      timestamp: new Date().toISOString(),
+    });
+  }),
+);
+
 app.use("/api/auth", authRateLimit, authRouter);
+app.use("/api/dashboard", dashboardRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/resumes", resumesRouter);
 app.use("/api/credentials", credentialsRouter);

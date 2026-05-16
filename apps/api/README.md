@@ -46,6 +46,7 @@ Example request body:
 ## Foundation endpoints
 
 - `GET /api/health` confirms the API process is running.
+- `GET /api/health/ready` confirms the API process can reach PostgreSQL.
 - `POST /api/auth/mock-login` creates or updates a mock NDI user and returns a JWT.
 - `GET /api/auth/me` returns the current user when called with `Authorization: Bearer <token>`.
 
@@ -91,6 +92,18 @@ Use `Authorization: Bearer <token>` for every route below unless noted.
 - `GET /api/matching/me/jobs` returns matched jobs for the logged-in candidate.
 - `GET /api/verify/:credentialId` publicly verifies a credential by ID without authentication.
 - `POST /api/verify/hash` publicly verifies a credential by hash without authentication.
+
+## Phase 3 endpoints
+
+Phase 3 adds role-aware dashboard summaries so the frontend can hydrate each dashboard with one backend call.
+
+Use `Authorization: Bearer <token>` for every dashboard route.
+
+- `GET /api/dashboard/me` returns the dashboard summary for the logged-in user's role.
+- `GET /api/dashboard/candidate` returns candidate metrics, recent credentials, resumes, applications, consent requests, and matched jobs.
+- `GET /api/dashboard/institution` returns institution metrics plus recent issued credentials.
+- `GET /api/dashboard/employer` returns employer metrics plus recent jobs, applications, consent requests, and top matches for the latest job.
+- `GET /api/dashboard/admin` returns admin metrics plus recent users, institutions, credentials, jobs, applications, consent requests, and verification logs.
 
 ## Phase 1 status
 
