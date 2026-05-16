@@ -36,7 +36,7 @@ export function NotificationDropdown() {
         const Icon = tone.icon;
 
         return (
-          <div key={notification.title} className="flex gap-3 rounded-xl px-3 py-3 hover:bg-slate-50">
+          <div key={notification.title} className="flex gap-3 rounded-xl px-3 py-3 transition duration-200 hover:bg-slate-50">
             <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", tone.className)}>
               <Icon className="h-4 w-4" aria-hidden="true" />
             </span>
@@ -55,6 +55,7 @@ export function NotificationDropdown() {
 export function NotificationTrigger() {
   return (
     <span className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm hover:bg-slate-50">
+      <span className="sr-only">Open notifications</span>
       <Bell className="h-4 w-4" aria-hidden="true" />
       <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-brand-gold" />
     </span>

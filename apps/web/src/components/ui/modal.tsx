@@ -13,6 +13,8 @@ type ModalProps = {
 };
 
 export function Modal({ open, title, children, onClose }: ModalProps) {
+  const titleId = React.useId();
+
   React.useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -32,10 +34,17 @@ export function Modal({ open, title, children, onClose }: ModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4" role="dialog" aria-modal="true">
-      <div className="w-full max-w-lg rounded-2xl border bg-white p-6 shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+    >
+      <div className="max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border bg-white p-6 shadow-2xl">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-[22px]">{title}</h2>
+          <h2 id={titleId} className="text-[22px]">
+            {title}
+          </h2>
           <Button type="button" variant="ghost" size="icon" aria-label="Close modal" onClick={onClose}>
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>

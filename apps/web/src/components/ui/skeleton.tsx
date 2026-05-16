@@ -59,3 +59,13 @@ export function TableSkeleton({
     </div>
   );
 }
+
+export function AnalyticsSkeleton({ cards = 4 }: { cards?: number }) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      {Array.from({ length: cards }).map((_, index) => (
+        <CardSkeleton key={index} />
+      ))}
+    </div>
+  );
+}
