@@ -14,8 +14,8 @@ import { roleLabels, roleOptions } from "@/constants/roles";
 import { LoginVisual } from "@/features/auth/components/login-visual";
 import { RoleSelectionCard } from "@/features/auth/components/role-selection-card";
 import { useAuthStore } from "@/features/auth/store";
-import { getErrorMessage } from "@/services/api-client";
-import { createNdiLoginSession, getNdiLoginSession } from "@/services/auth-service";
+import { ApiRequestError, getErrorMessage } from "@/services/api-client";
+import { createNdiLoginSession, getNdiLoginSession, loginWithMockNdi } from "@/services/auth-service";
 import { getRoleDashboardPath, type NdiLoginSession, type Role } from "@/types";
 
 export function LoginExperience() {
@@ -95,6 +95,17 @@ export function LoginExperience() {
       const session = await createNdiLoginSession(selectedRole);
       setNdiSession(session);
     } catch (error) {
+      if (error instanceof ApiRequestError && error.code === "ndi_config_incomplete") {
+        try {
+          const auth = await loginWithMockNdi(selectedRole);
+          completeLogin(auth);
+          return;
+        } catch (fallbackError) {
+          setLoginError(getErrorMessage(fallbackError));
+          return;
+        }
+      }
+
       setLoginError(getErrorMessage(error));
     } finally {
       setIsSubmitting(false);

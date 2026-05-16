@@ -18,6 +18,34 @@ export class ApiRequestError extends Error {
   }
 }
 
+function readErrorPayload(payload: unknown) {
+  if (!payload || typeof payload !== "object") {
+    return { message: "Request failed", code: undefined };
+  }
+
+  if ("error" in payload) {
+    const error = (payload as { error?: unknown }).error;
+
+    if (error && typeof error === "object") {
+      return {
+        message:
+          "message" in error
+            ? String((error as { message?: unknown }).message)
+            : "Request failed",
+        code:
+          "code" in error
+            ? String((error as { code?: unknown }).code)
+            : undefined
+      };
+    }
+  }
+
+  return {
+    message: "message" in payload ? String((payload as { message?: unknown }).message) : "Request failed",
+    code: "code" in payload ? String((payload as { code?: unknown }).code) : undefined
+  };
+}
+
 export async function apiRequest<TResponse>(path: string, options: ApiRequestOptions = {}) {
   const { body, headers, token, ...requestOptions } = options;
   const requestHeaders = new Headers(headers);
@@ -40,12 +68,7 @@ export async function apiRequest<TResponse>(path: string, options: ApiRequestOpt
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const message =
-      payload && typeof payload === "object" && "message" in payload
-        ? String(payload.message)
-        : "Request failed";
-    const code =
-      payload && typeof payload === "object" && "code" in payload ? String(payload.code) : undefined;
+    const { message, code } = readErrorPayload(payload);
 
     throw new ApiRequestError(message, response.status, code);
   }
