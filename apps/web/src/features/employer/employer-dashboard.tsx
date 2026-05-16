@@ -3,16 +3,21 @@
 import {
   BriefcaseBusiness,
   CheckCircle2,
+  Eye,
   LockKeyhole,
   Plus,
   Send,
   ShieldCheck,
   Users,
 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/shared/empty-state";
 import {
   Card,
   CardContent,
@@ -39,10 +44,20 @@ import {
 } from "@/features/dashboard/components/dashboard-section";
 import { employerMock } from "@/features/dashboard/data/day2-mock-data";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
+import { getErrorMessage } from "@/services/api-client";
+import {
+  createJob,
+  fetchJobMatches,
+  fetchJobs,
+  type CreateJobInput,
+} from "@/services/phase2-service";
+import type { Job, MatchedCandidate } from "@/types";
 
 export function EmployerDashboard() {
   const activeSlug = useDashboardSection();
+  const searchParams = useSearchParams();
   const navItem = getNavItem("employer", activeSlug);
+  const queryClient = useQueryClient();
   const [selectedCandidate, setSelectedCandidate] = useState<string | null>(
     null,
   );
@@ -58,6 +73,33 @@ export function EmployerDashboard() {
     modalCandidate && "name" in modalCandidate
       ? modalCandidate.name
       : modalCandidate?.code;
+  const jobsQuery = useQuery({
+    queryKey: ["employer", "jobs"],
+    queryFn: fetchJobs,
+  });
+  const selectedJobId = searchParams.get("jobId") ?? jobsQuery.data?.[0]?.id ?? null;
+
+  if (activeSlug === "job-posts") {
+    return (
+      <EmployerJobsSection
+        jobs={jobsQuery.data ?? []}
+        loading={jobsQuery.isLoading}
+        error={jobsQuery.error ? getErrorMessage(jobsQuery.error) : null}
+        onCreated={() =>
+          queryClient.invalidateQueries({ queryKey: ["employer", "jobs"] })
+        }
+      />
+    );
+  }
+
+  if (activeSlug === "candidates") {
+    return (
+      <EmployerMatchesSection
+        jobs={jobsQuery.data ?? []}
+        selectedJobId={selectedJobId}
+      />
+    );
+  }
 
   return (
     <div className="grid gap-6">
@@ -408,5 +450,316 @@ export function EmployerDashboard() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+function splitSkills(value: string) {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function EmployerJobsSection({
+  jobs,
+  loading,
+  error,
+  onCreated,
+}: {
+  jobs: Job[];
+  loading: boolean;
+  error: string | null;
+  onCreated: () => void;
+}) {
+  const [form, setForm] = useState({
+    title: "Frontend Developer",
+    description: "Build modern frontend applications using React and TypeScript.",
+    location: "Thimphu",
+    employmentType: "full_time",
+    requiredSkills: "TypeScript, React, HTML, CSS",
+    preferredSkills: "Next.js, TailwindCSS",
+    minimumGpa: "3.0",
+  });
+  const jobMutation = useMutation({
+    mutationFn: (input: CreateJobInput) => createJob(input),
+    onSuccess: onCreated,
+  });
+
+  function updateForm(key: keyof typeof form, value: string) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  return (
+    <div className="grid gap-6">
+      <DashboardSection
+        eyebrow="Job posting"
+        title="Create Job"
+        description="Create a role and use it immediately for AI matching."
+      >
+        <Card>
+          <CardContent>
+            <form
+              className="grid gap-4 p-6"
+              onSubmit={(event) => {
+                event.preventDefault();
+                jobMutation.mutate({
+                  title: form.title,
+                  description: form.description,
+                  location: form.location,
+                  employmentType: form.employmentType,
+                  requiredSkills: splitSkills(form.requiredSkills),
+                  preferredSkills: splitSkills(form.preferredSkills),
+                  minimumGpa: form.minimumGpa || null,
+                });
+              }}
+            >
+              <div>
+                <label className="text-[13px] font-medium text-slate-600">
+                  Job title
+                </label>
+                <Input
+                  className="mt-2"
+                  value={form.title}
+                  onChange={(event) => updateForm("title", event.target.value)}
+                />
+              </div>
+              <div>
+                <label className="text-[13px] font-medium text-slate-600">
+                  Description
+                </label>
+                <Textarea
+                  className="mt-2"
+                  value={form.description}
+                  onChange={(event) =>
+                    updateForm("description", event.target.value)
+                  }
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Location
+                  </label>
+                  <Input
+                    className="mt-2"
+                    value={form.location}
+                    onChange={(event) => updateForm("location", event.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Employment type
+                  </label>
+                  <Input
+                    className="mt-2"
+                    value={form.employmentType}
+                    onChange={(event) =>
+                      updateForm("employmentType", event.target.value)
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Minimum GPA
+                  </label>
+                  <Input
+                    className="mt-2"
+                    value={form.minimumGpa}
+                    onChange={(event) =>
+                      updateForm("minimumGpa", event.target.value)
+                    }
+                  />
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Required skills
+                  </label>
+                  <Input
+                    className="mt-2"
+                    value={form.requiredSkills}
+                    onChange={(event) =>
+                      updateForm("requiredSkills", event.target.value)
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Preferred skills
+                  </label>
+                  <Input
+                    className="mt-2"
+                    value={form.preferredSkills}
+                    onChange={(event) =>
+                      updateForm("preferredSkills", event.target.value)
+                    }
+                  />
+                </div>
+              </div>
+              {jobMutation.error ? (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {getErrorMessage(jobMutation.error)}
+                </p>
+              ) : null}
+              <Button type="submit" disabled={jobMutation.isPending}>
+                <BriefcaseBusiness className="mr-2 h-4 w-4" aria-hidden="true" />
+                {jobMutation.isPending ? "Creating..." : "Create Job"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </DashboardSection>
+
+      <DashboardSection eyebrow="Open roles" title="Employer Jobs">
+        {error ? (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </p>
+        ) : loading ? (
+          <p className="text-sm text-slate-500">Loading jobs...</p>
+        ) : jobs.length > 0 ? (
+          <div className="grid gap-3">
+            {jobs.map((job) => (
+              <Card key={job.id}>
+                <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <p className="font-semibold text-slate-950">{job.title}</p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {job.location ?? "Thimphu"} - {job.requiredSkills.join(", ")}
+                    </p>
+                  </div>
+                  <Link href={`/employer?section=candidates&jobId=${job.id}`}>
+                    <Button type="button" variant="outline">
+                      <Eye className="mr-2 h-4 w-4" aria-hidden="true" />
+                      View Matches
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={BriefcaseBusiness}
+            title="No jobs yet"
+            description="Create a job to start matching anonymized candidates."
+          />
+        )}
+      </DashboardSection>
+    </div>
+  );
+}
+
+function EmployerMatchesSection({
+  jobs,
+  selectedJobId,
+}: {
+  jobs: Job[];
+  selectedJobId: string | null;
+}) {
+  const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? jobs[0];
+  const matchesQuery = useQuery({
+    queryKey: ["employer", "matches", selectedJob?.id],
+    queryFn: () => fetchJobMatches(selectedJob!.id),
+    enabled: Boolean(selectedJob?.id),
+  });
+  const matches = matchesQuery.data ?? [];
+
+  return (
+    <DashboardSection
+      eyebrow="AI matching"
+      title="Anonymized Candidate Matches"
+      description="Private identity fields remain hidden before consent. Only skills, credentials, and match score are shown."
+    >
+      {!selectedJob ? (
+        <EmptyState
+          icon={Users}
+          title="No job selected"
+          description="Create a job first, then view AI-ranked candidates."
+        />
+      ) : (
+        <div className="grid gap-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <p className="font-semibold text-slate-950">{selectedJob.title}</p>
+            <p className="mt-1 text-sm text-slate-500">
+              Required: {selectedJob.requiredSkills.join(", ")}
+            </p>
+          </div>
+          {matchesQuery.isLoading ? (
+            <p className="text-sm text-slate-500">Loading matches...</p>
+          ) : matchesQuery.error ? (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {getErrorMessage(matchesQuery.error)}
+            </p>
+          ) : matches.length > 0 ? (
+            <div className="grid gap-4 xl:grid-cols-3">
+              {matches.map((candidate) => (
+                <AnonymizedCandidateCard key={candidate.candidateId} candidate={candidate} />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={Users}
+              title="No matches yet"
+              description="Upload candidate resumes and issue credentials to generate matches."
+            />
+          )}
+        </div>
+      )}
+    </DashboardSection>
+  );
+}
+
+function AnonymizedCandidateCard({ candidate }: { candidate: MatchedCandidate }) {
+  return (
+    <Card>
+      <CardContent className="grid gap-5 p-6">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-lg font-semibold text-slate-950">
+              {candidate.displayCode ?? candidate.anonymousDisplayCode}
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              {candidate.credentialTitles.length} verified credential
+              {candidate.credentialTitles.length === 1 ? "" : "s"}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-slate-100 px-3 py-2 text-center">
+            <p className="text-xl font-bold text-primary">
+              {candidate.matchScore}%
+            </p>
+            <p className="text-[11px] font-medium text-slate-500">match</p>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <LockKeyhole className="h-4 w-4 text-primary" aria-hidden="true" />
+            Identity protected before consent
+          </div>
+          <p className="mt-2 text-sm text-slate-500">
+            Name, NDI ID, email, phone, and resume path are hidden.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {candidate.skills.map((skill) => (
+            <Badge key={skill} variant="outline">
+              {skill}
+            </Badge>
+          ))}
+        </div>
+        <div className="grid gap-2">
+          {candidate.credentialTitles.map((title) => (
+            <div key={title} className="text-sm text-slate-600">
+              {title}
+            </div>
+          ))}
+        </div>
+        <StatusBadge
+          status={candidate.hasConsent || candidate.hasApprovedConsent ? "approved" : "pending"}
+          label={candidate.hasConsent || candidate.hasApprovedConsent ? "Consent approved" : "No consent"}
+        />
+      </CardContent>
+    </Card>
   );
 }

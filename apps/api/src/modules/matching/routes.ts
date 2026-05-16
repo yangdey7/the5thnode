@@ -20,7 +20,12 @@ matchingRouter.get(
       user.id,
       user.role === "admin",
     );
-    res.json({ candidates });
+    const data = candidates.map((candidate) => ({
+      ...candidate,
+      displayCode: candidate.anonymousDisplayCode,
+      hasConsent: candidate.hasApprovedConsent,
+    }));
+    res.json({ data, error: null, candidates: data });
   }),
 );
 
@@ -31,6 +36,6 @@ matchingRouter.get(
   asyncHandler(async (req, res) => {
     const user = requireUser(req);
     const jobs = await getMatchingJobsForCandidate(user.id);
-    res.json({ jobs });
+    res.json({ data: jobs, error: null, jobs });
   }),
 );

@@ -18,6 +18,53 @@ import { buildSafeResumePath } from "../../utils/uploads";
 
 export const resumesRouter = Router();
 
+function toSkillObjects(skills: string[]) {
+  return skills.map((name) => ({
+    name,
+    category: resolveSkillCategory(name),
+    confidence: 90,
+  }));
+}
+
+function resolveSkillCategory(skill: string) {
+  const normalized = skill.toLowerCase();
+
+  if (
+    ["typescript", "react", "next.js", "express.js"].some((item) =>
+      normalized.includes(item),
+    )
+  ) {
+    return "programming";
+  }
+
+  if (["postgresql", "drizzle orm", "data analysis"].some((item) =>
+    normalized.includes(item),
+  )) {
+    return "data";
+  }
+
+  if (["docker", "git"].some((item) => normalized.includes(item))) {
+    return "tooling";
+  }
+
+  return "general";
+}
+
+function serializeResume(resume: typeof resumes.$inferSelect) {
+  return {
+    id: resume.id,
+    candidateId: resume.candidateId,
+    fileName: resume.fileName,
+    mimeType: resume.mimeType,
+    size: resume.size,
+    summary: resume.summary,
+    skills: resume.skills,
+    extractedSkills: toSkillObjects(resume.skills),
+    createdAt: resume.createdAt.toISOString(),
+    updatedAt: resume.updatedAt.toISOString(),
+  };
+}
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
@@ -39,7 +86,7 @@ resumesRouter.post(
   "/upload",
   authenticate,
   authorize("candidate"),
-  upload.single("resume"),
+  upload.single("file"),
   asyncHandler(async (req, res) => {
     const user = requireUser(req);
     const file = req.file;
@@ -69,7 +116,8 @@ resumesRouter.post(
       })
       .returning();
 
-    res.status(201).json({ resume });
+    const data = serializeResume(resume);
+    res.status(201).json({ data, error: null, resume: data });
   }),
 );
 
@@ -85,7 +133,8 @@ resumesRouter.get(
       .where(eq(resumes.candidateId, user.id))
       .orderBy(desc(resumes.createdAt));
 
-    res.json({ resumes: candidateResumes });
+    const data = candidateResumes.map(serializeResume);
+    res.json({ data, error: null, resumes: data });
   }),
 );
 
@@ -127,6 +176,7 @@ resumesRouter.get(
       }
     }
 
-    res.json({ resume });
+    const data = serializeResume(resume);
+    res.json({ data, error: null, resume: data });
   }),
 );

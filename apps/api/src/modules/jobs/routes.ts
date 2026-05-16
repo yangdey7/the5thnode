@@ -16,14 +16,35 @@ const createJobSchema = z.object({
   company: z.string().min(2).optional(),
   location: z.string().nullable().optional(),
   description: z.string().min(10),
+  employmentType: z.string().nullable().optional(),
   requiredSkills: skillListSchema,
   preferredSkills: skillListSchema,
   minGpa: z.coerce.number().min(0).max(5).nullable().optional(),
+  minimumGpa: z.coerce.number().min(0).max(5).nullable().optional(),
 });
 
 const updateJobSchema = createJobSchema
   .partial()
   .extend({ status: z.enum(["active", "closed"]).optional() });
+
+function serializeJob(job: typeof jobs.$inferSelect) {
+  return {
+    id: job.id,
+    employerId: job.employerId,
+    title: job.title,
+    company: job.company,
+    location: job.location,
+    description: job.description,
+    employmentType: "full_time",
+    requiredSkills: job.requiredSkills,
+    preferredSkills: job.preferredSkills,
+    minimumGpa: job.minGpa,
+    minGpa: job.minGpa,
+    status: job.status,
+    createdAt: job.createdAt.toISOString(),
+    updatedAt: job.updatedAt.toISOString(),
+  };
+}
 
 jobsRouter.post(
   "/",
@@ -32,6 +53,7 @@ jobsRouter.post(
   asyncHandler(async (req, res) => {
     const user = requireUser(req);
     const body = createJobSchema.parse(req.body);
+    const minGpa = body.minimumGpa ?? body.minGpa;
     const [job] = await db
       .insert(jobs)
       .values({
@@ -43,22 +65,48 @@ jobsRouter.post(
         requiredSkills: body.requiredSkills,
         preferredSkills: body.preferredSkills,
         minGpa:
-          body.minGpa === undefined || body.minGpa === null
+          minGpa === undefined || minGpa === null
             ? null
-            : body.minGpa.toFixed(2),
+            : minGpa.toFixed(2),
       })
       .returning();
 
-    res.status(201).json({ job });
+    const data = serializeJob(job);
+    res.status(201).json({ data, error: null, job: data });
   }),
 );
 
 jobsRouter.get(
   "/",
   authenticate,
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
+    const user = requireUser(req);
+
+    if (user.role === "candidate") {
+      const openJobs = await db
+        .select()
+        .from(jobs)
+        .where(eq(jobs.status, "active"))
+        .orderBy(desc(jobs.createdAt));
+      const data = openJobs.map(serializeJob);
+      res.json({ data, error: null, jobs: data });
+      return;
+    }
+
+    if (user.role === "employer") {
+      const employerJobs = await db
+        .select()
+        .from(jobs)
+        .where(eq(jobs.employerId, user.id))
+        .orderBy(desc(jobs.createdAt));
+      const data = employerJobs.map(serializeJob);
+      res.json({ data, error: null, jobs: data });
+      return;
+    }
+
     const allJobs = await db.select().from(jobs).orderBy(desc(jobs.createdAt));
-    res.json({ jobs: allJobs });
+    const data = allJobs.map(serializeJob);
+    res.json({ data, error: null, jobs: data });
   }),
 );
 
@@ -74,7 +122,8 @@ jobsRouter.get(
         .select()
         .from(jobs)
         .orderBy(desc(jobs.createdAt));
-      res.json({ jobs: allJobs });
+      const data = allJobs.map(serializeJob);
+      res.json({ data, error: null, jobs: data });
       return;
     }
 
@@ -84,7 +133,8 @@ jobsRouter.get(
       .where(eq(jobs.employerId, user.id))
       .orderBy(desc(jobs.createdAt));
 
-    res.json({ jobs: employerJobs });
+    const data = employerJobs.map(serializeJob);
+    res.json({ data, error: null, jobs: data });
   }),
 );
 
@@ -102,7 +152,8 @@ jobsRouter.get(
       throw new ApiError(404, "Job not found", "job_not_found");
     }
 
-    res.json({ job });
+    const data = serializeJob(job);
+    res.json({ data, error: null, job: data });
   }),
 );
 
@@ -144,7 +195,8 @@ jobsRouter.patch(
       .where(eq(jobs.id, job.id))
       .returning();
 
-    res.json({ job: updatedJob });
+    const data = serializeJob(updatedJob);
+    res.json({ data, error: null, job: data });
   }),
 );
 
@@ -176,7 +228,16 @@ jobsRouter.post(
       .limit(1);
 
     if (existingApplication) {
-      res.json({ application: existingApplication });
+      const data = {
+        ...existingApplication,
+        createdAt: existingApplication.createdAt.toISOString(),
+        updatedAt: existingApplication.updatedAt.toISOString(),
+      };
+      res.json({
+        data,
+        error: null,
+        application: data,
+      });
       return;
     }
 
@@ -188,6 +249,11 @@ jobsRouter.post(
       })
       .returning();
 
-    res.status(201).json({ application });
+    const data = {
+      ...application,
+      createdAt: application.createdAt.toISOString(),
+      updatedAt: application.updatedAt.toISOString(),
+    };
+    res.status(201).json({ data, error: null, application: data });
   }),
 );

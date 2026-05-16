@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Stamp,
 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,14 @@ import {
 } from "@/features/dashboard/components/dashboard-section";
 import { institutionMock } from "@/features/dashboard/data/day2-mock-data";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
+import { getErrorMessage } from "@/services/api-client";
+import {
+  fetchIssuedCredentials,
+  issueCredential,
+  searchCandidateByNdiId,
+  type IssueCredentialInput,
+} from "@/services/phase2-service";
+import type { Credential, User } from "@/types";
 
 const issuanceSteps = [
   "Candidate Search",
@@ -58,12 +67,17 @@ const candidateFilters = [
 export function InstitutionDashboard() {
   const activeSlug = useDashboardSection();
   const navItem = getNavItem("institution", activeSlug);
+  const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
   const [query, setQuery] = useState("");
   const [candidateFilter, setCandidateFilter] =
     useState<(typeof candidateFilters)[number]>("All");
   const [tableLoading, setTableLoading] = useState(false);
   const [issued, setIssued] = useState(false);
+  const issuedCredentialsQuery = useQuery({
+    queryKey: ["institution", "issued-credentials"],
+    queryFn: fetchIssuedCredentials,
+  });
 
   const filteredCandidates = useMemo(
     () =>
@@ -84,6 +98,19 @@ export function InstitutionDashboard() {
     next();
     setTableLoading(true);
     window.setTimeout(() => setTableLoading(false), 450);
+  }
+
+  if (activeSlug === "issue-credential") {
+    return (
+      <InstitutionIssueCredential
+        issuedCredentials={issuedCredentialsQuery.data ?? []}
+        onIssued={() =>
+          queryClient.invalidateQueries({
+            queryKey: ["institution", "issued-credentials"],
+          })
+        }
+      />
+    );
   }
 
   return (
@@ -444,6 +471,267 @@ export function InstitutionDashboard() {
             ))}
           </CardContent>
         </Card>
+      </DashboardSection>
+    </div>
+  );
+}
+
+function InstitutionIssueCredential({
+  issuedCredentials,
+  onIssued,
+}: {
+  issuedCredentials: Credential[];
+  onIssued: () => void;
+}) {
+  const [candidateNdiId, setCandidateNdiId] = useState("NDI-CAND-001");
+  const [candidate, setCandidate] =
+    useState<Pick<User, "id" | "ndiId" | "name" | "role" | "status"> | null>(
+      null,
+    );
+  const [issuedCredential, setIssuedCredential] = useState<Credential | null>(
+    null,
+  );
+  const [form, setForm] = useState<IssueCredentialInput>({
+    candidateNdiId: "NDI-CAND-001",
+    title: "Bachelor of Computer Science",
+    credentialType: "degree",
+    courseName: "Computer Science",
+    gpa: "3.7",
+    cgpa: "3.7",
+    grade: "A",
+    description: "Completed undergraduate degree",
+    issuedAt: new Date().toISOString(),
+    expiresAt: null,
+  });
+  const candidateSearch = useMutation({
+    mutationFn: searchCandidateByNdiId,
+    onSuccess: (result) => {
+      setCandidate(result);
+      setForm((current) => ({ ...current, candidateNdiId: result.ndiId }));
+    },
+  });
+  const issueCredentialMutation = useMutation({
+    mutationFn: issueCredential,
+    onSuccess: (result) => {
+      setIssuedCredential(result);
+      onIssued();
+    },
+  });
+
+  function updateForm<K extends keyof IssueCredentialInput>(
+    key: K,
+    value: IssueCredentialInput[K],
+  ) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  return (
+    <div className="grid gap-6">
+      <DashboardSection
+        eyebrow="Credential issuance"
+        title="Issue Credential"
+        description="Search a candidate by NDI ID, submit credential details, and generate a mock blockchain hash with verification URL."
+      >
+        <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+          <Card>
+            <CardHeader>
+              <CardTitle>Candidate Search</CardTitle>
+              <CardDescription>
+                Institution and admin users can search candidates by NDI ID.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <div>
+                <label className="text-[13px] font-medium text-slate-600">
+                  Candidate NDI ID
+                </label>
+                <div className="mt-2 flex gap-2">
+                  <Input
+                    value={candidateNdiId}
+                    onChange={(event) => setCandidateNdiId(event.target.value)}
+                    placeholder="NDI-CAND-001"
+                  />
+                  <Button
+                    type="button"
+                    disabled={candidateSearch.isPending}
+                    onClick={() => candidateSearch.mutate(candidateNdiId)}
+                  >
+                    <Search className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Search
+                  </Button>
+                </div>
+              </div>
+              {candidateSearch.error ? (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {getErrorMessage(candidateSearch.error)}
+                </p>
+              ) : null}
+              {candidate ? (
+                <div className="rounded-2xl border border-primary/20 bg-slate-50 p-4">
+                  <p className="font-semibold text-slate-950">{candidate.name}</p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {candidate.ndiId} - verified candidate
+                  </p>
+                  <StatusBadge status={candidate.status} />
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Credential Details</CardTitle>
+              <CardDescription>
+                Issue a demo credential with hash and public verification URL.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form
+                className="grid gap-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  issueCredentialMutation.mutate({
+                    ...form,
+                    candidateNdiId: candidate?.ndiId ?? candidateNdiId,
+                  });
+                }}
+              >
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Credential title
+                  </label>
+                  <Input
+                    className="mt-2"
+                    value={form.title}
+                    onChange={(event) => updateForm("title", event.target.value)}
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="text-[13px] font-medium text-slate-600">
+                      Type
+                    </label>
+                    <Input
+                      className="mt-2"
+                      value={form.credentialType}
+                      onChange={(event) =>
+                        updateForm("credentialType", event.target.value)
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[13px] font-medium text-slate-600">
+                      GPA
+                    </label>
+                    <Input
+                      className="mt-2"
+                      value={form.gpa}
+                      onChange={(event) => updateForm("gpa", event.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[13px] font-medium text-slate-600">
+                      Grade
+                    </label>
+                    <Input
+                      className="mt-2"
+                      value={form.grade}
+                      onChange={(event) => updateForm("grade", event.target.value)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Course
+                  </label>
+                  <Input
+                    className="mt-2"
+                    value={form.courseName}
+                    onChange={(event) => updateForm("courseName", event.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Description
+                  </label>
+                  <Textarea
+                    className="mt-2"
+                    value={form.description}
+                    onChange={(event) =>
+                      updateForm("description", event.target.value)
+                    }
+                  />
+                </div>
+                {issueCredentialMutation.error ? (
+                  <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {getErrorMessage(issueCredentialMutation.error)}
+                  </p>
+                ) : null}
+                <Button type="submit" disabled={issueCredentialMutation.isPending}>
+                  <Stamp className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {issueCredentialMutation.isPending
+                    ? "Issuing..."
+                    : "Issue Credential"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      </DashboardSection>
+
+      {issuedCredential ? (
+        <DashboardSection eyebrow="Issued" title="Credential Issued">
+          <Card>
+            <CardContent className="grid gap-3 p-6">
+              <p className="text-lg font-semibold text-slate-950">
+                {issuedCredential.title}
+              </p>
+              <p className="text-sm text-slate-600">
+                Candidate: {issuedCredential.candidateName ?? candidate?.name}
+              </p>
+              <p className="break-all font-mono text-[12px] text-slate-500">
+                Hash: {issuedCredential.hash}
+              </p>
+              <a
+                href={issuedCredential.verificationUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sm font-semibold text-primary hover:underline"
+              >
+                {issuedCredential.verificationUrl}
+              </a>
+            </CardContent>
+          </Card>
+        </DashboardSection>
+      ) : null}
+
+      <DashboardSection eyebrow="Issued registry" title="Issued Credentials">
+        <div className="grid gap-3">
+          {issuedCredentials.length > 0 ? (
+            issuedCredentials.slice(0, 6).map((credential) => (
+              <Card key={credential.id}>
+                <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-semibold text-slate-950">
+                      {credential.title}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {credential.candidateName ?? "Candidate"} -{" "}
+                      {credential.credentialType}
+                    </p>
+                  </div>
+                  <StatusBadge status={credential.status} />
+                </CardContent>
+              </Card>
+            ))
+          ) : (
+            <EmptyState
+              icon={FileCheck2}
+              title="No issued credentials"
+              description="Issued credentials will appear here after submission."
+            />
+          )}
+        </div>
       </DashboardSection>
     </div>
   );

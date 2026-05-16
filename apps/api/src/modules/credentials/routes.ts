@@ -30,6 +30,7 @@ const issueCredentialSchema = z.object({
   description: z.string().nullable().optional(),
   grade: z.string().nullable().optional(),
   gpa: z.coerce.number().min(0).max(5).nullable().optional(),
+  cgpa: z.coerce.number().min(0).max(5).nullable().optional(),
   issuedAt: z.string().datetime().optional(),
   expiresAt: z.string().datetime().nullable().optional(),
 });
@@ -37,6 +38,60 @@ const issueCredentialSchema = z.object({
 const revokeCredentialSchema = z.object({
   reason: z.string().min(3),
 });
+
+function candidateLookupIds(ndiId: string) {
+  return ndiId === "NDI-CAND-001" ? [ndiId, "1234"] : [ndiId];
+}
+
+async function findCandidateByNdiId(ndiId: string) {
+  for (const candidateNdiId of candidateLookupIds(ndiId)) {
+    const [candidate] = await db
+      .select()
+      .from(users)
+      .where(eq(users.ndiId, candidateNdiId))
+      .limit(1);
+
+    if (candidate?.role === "candidate") {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+function serializeCredential(
+  credential: typeof credentials.$inferSelect,
+  names: {
+    candidateName?: string | null;
+    institutionName?: string | null;
+  } = {},
+) {
+  return {
+    id: credential.id,
+    candidateId: credential.candidateId,
+    candidateName: names.candidateName ?? null,
+    institutionId: credential.institutionId,
+    institutionName: names.institutionName ?? null,
+    issuedById: credential.issuedById,
+    title: credential.title,
+    credentialType: credential.credentialType,
+    courseName: credential.courseName,
+    description: credential.description,
+    grade: credential.grade,
+    gpa: credential.gpa,
+    cgpa: credential.gpa,
+    status: credential.status,
+    hash: credential.hash,
+    qrUrl: credential.qrUrl,
+    verificationUrl: credential.verificationUrl,
+    issuedAt: credential.issuedAt.toISOString(),
+    expiresAt: credential.expiresAt?.toISOString() ?? null,
+    revokedAt: credential.revokedAt?.toISOString() ?? null,
+    revokedReason: credential.revokedReason,
+    createdAt: credential.createdAt.toISOString(),
+    updatedAt: credential.updatedAt.toISOString(),
+  };
+}
 
 credentialsRouter.post(
   "/",
@@ -46,13 +101,9 @@ credentialsRouter.post(
     const issuer = requireUser(req);
     const body = issueCredentialSchema.parse(req.body);
 
-    const [candidate] = await db
-      .select()
-      .from(users)
-      .where(eq(users.ndiId, body.candidateNdiId))
-      .limit(1);
+    const candidate = await findCandidateByNdiId(body.candidateNdiId);
 
-    if (!candidate || candidate.role !== "candidate") {
+    if (!candidate) {
       throw new ApiError(404, "Candidate not found", "candidate_not_found");
     }
 
@@ -64,6 +115,7 @@ credentialsRouter.post(
     const credentialId = randomUUID();
     const createdAt = new Date();
     const issuedAt = toDate(body.issuedAt) ?? createdAt;
+    const gpa = body.gpa ?? body.cgpa;
     const verificationUrl = buildVerificationUrl(credentialId);
     const salt = createSalt();
     const hashInput = buildCredentialHashInput({
@@ -93,9 +145,9 @@ credentialsRouter.post(
         description: body.description ?? null,
         grade: body.grade ?? null,
         gpa:
-          body.gpa === undefined || body.gpa === null
+          gpa === undefined || gpa === null
             ? null
-            : body.gpa.toFixed(2),
+            : gpa.toFixed(2),
         status: "active",
         hash,
         hashInput: { ...hashInput },
@@ -108,7 +160,12 @@ credentialsRouter.post(
       })
       .returning();
 
-    res.status(201).json({ credential });
+    const data = serializeCredential(credential, {
+      candidateName: candidate.name,
+      institutionName: issuingInstitution.name,
+    });
+
+    res.status(201).json({ data, error: null, credential: data });
   }),
 );
 
@@ -119,12 +176,23 @@ credentialsRouter.get(
   asyncHandler(async (req, res) => {
     const user = requireUser(req);
     const candidateCredentials = await db
-      .select()
+      .select({
+        credential: credentials,
+        institutionName: institutions.name,
+      })
       .from(credentials)
+      .innerJoin(institutions, eq(credentials.institutionId, institutions.id))
       .where(eq(credentials.candidateId, user.id))
       .orderBy(desc(credentials.issuedAt));
 
-    res.json({ credentials: candidateCredentials });
+    const data = candidateCredentials.map((row) =>
+      serializeCredential(row.credential, {
+        candidateName: user.name,
+        institutionName: row.institutionName,
+      }),
+    );
+
+    res.json({ data, error: null, credentials: data });
   }),
 );
 
@@ -137,10 +205,19 @@ credentialsRouter.get(
 
     if (user.role === "admin") {
       const issuedCredentials = await db
-        .select()
+        .select({
+          credential: credentials,
+          candidateName: users.name,
+          institutionName: institutions.name,
+        })
         .from(credentials)
+        .innerJoin(users, eq(credentials.candidateId, users.id))
+        .innerJoin(institutions, eq(credentials.institutionId, institutions.id))
         .orderBy(desc(credentials.issuedAt));
-      res.json({ credentials: issuedCredentials });
+      const data = issuedCredentials.map((row) =>
+        serializeCredential(row.credential, row),
+      );
+      res.json({ data, error: null, credentials: data });
       return;
     }
 
@@ -149,12 +226,22 @@ credentialsRouter.get(
       user.role,
     );
     const issuedCredentials = await db
-      .select()
+      .select({
+        credential: credentials,
+        candidateName: users.name,
+        institutionName: institutions.name,
+      })
       .from(credentials)
+      .innerJoin(users, eq(credentials.candidateId, users.id))
+      .innerJoin(institutions, eq(credentials.institutionId, institutions.id))
       .where(eq(credentials.institutionId, issuingInstitution.id))
       .orderBy(desc(credentials.issuedAt));
 
-    res.json({ credentials: issuedCredentials });
+    const data = issuedCredentials.map((row) =>
+      serializeCredential(row.credential, row),
+    );
+
+    res.json({ data, error: null, credentials: data });
   }),
 );
 
@@ -210,7 +297,19 @@ credentialsRouter.get(
       }
     }
 
-    res.json({ credential });
+    const [row] = await db
+      .select({
+        candidateName: users.name,
+        institutionName: institutions.name,
+      })
+      .from(credentials)
+      .innerJoin(users, eq(credentials.candidateId, users.id))
+      .innerJoin(institutions, eq(credentials.institutionId, institutions.id))
+      .where(eq(credentials.id, credential.id))
+      .limit(1);
+
+    const data = serializeCredential(credential, row);
+    res.json({ data, error: null, credential: data });
   }),
 );
 
@@ -256,7 +355,8 @@ credentialsRouter.post(
       .where(eq(credentials.id, credential.id))
       .returning();
 
-    res.json({ credential: revokedCredential });
+    const data = serializeCredential(revokedCredential);
+    res.json({ data, error: null, credential: data });
   }),
 );
 

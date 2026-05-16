@@ -15,6 +15,26 @@ export type ApplicationStatus = (typeof applicationStatuses)[number];
 export type JobStatus = (typeof jobStatuses)[number];
 export type UserStatus = "active" | "disabled";
 export type InstitutionStatus = "pending" | "approved" | "rejected";
+export type EmploymentType =
+  | "full_time"
+  | "part_time"
+  | "contract"
+  | "internship"
+  | "temporary";
+
+export type ApiResponse<T> = {
+  data: T | null;
+  error: null | {
+    message: string;
+    code: string;
+  };
+};
+
+export type Skill = {
+  name: string;
+  category: string;
+  confidence?: number;
+};
 
 export type User = {
   id: string;
@@ -61,6 +81,7 @@ export type Resume = {
   size: number;
   summary: string | null;
   skills: string[];
+  extractedSkills?: Skill[];
   createdAt: string;
   updatedAt: string;
 };
@@ -68,7 +89,9 @@ export type Resume = {
 export type Credential = {
   id: string;
   candidateId: string;
+  candidateName?: string | null;
   institutionId: string;
+  institutionName?: string | null;
   issuedById: string | null;
   title: string;
   credentialType: string;
@@ -76,6 +99,7 @@ export type Credential = {
   description: string | null;
   grade: string | null;
   gpa: string | null;
+  cgpa?: string | null;
   status: CredentialStatus;
   hash: string;
   qrUrl: string;
@@ -97,6 +121,8 @@ export type Job = {
   description: string;
   requiredSkills: string[];
   preferredSkills: string[];
+  employmentType?: EmploymentType | string;
+  minimumGpa?: string | null;
   minGpa: string | null;
   status: JobStatus;
   createdAt: string;
@@ -174,6 +200,7 @@ export type PublicCredentialVerification = {
 export type MatchedCandidate = {
   candidateId: string;
   anonymousDisplayCode: string;
+  displayCode?: string;
   skills: string[];
   credentialTitles: string[];
   matchScore: number;
@@ -182,6 +209,7 @@ export type MatchedCandidate = {
   verificationStatus: VerificationStatus;
   consentStatus: ConsentStatus | null;
   hasApprovedConsent: boolean;
+  hasConsent?: boolean;
   profile?: {
     name: string;
     ndiId: string;

@@ -42,6 +42,7 @@ export function errorHandler(
 ) {
   if (error instanceof ZodError) {
     return res.status(400).json({
+      data: null,
       error: {
         code: "validation_error",
         message: "Request validation failed",
@@ -52,6 +53,7 @@ export function errorHandler(
 
   if (error instanceof ApiError) {
     return res.status(error.statusCode).json({
+      data: null,
       error: {
         code: error.code,
         message: error.message,
@@ -62,6 +64,7 @@ export function errorHandler(
   console.error(error);
 
   return res.status(500).json({
+    data: null,
     error: {
       code: "internal_error",
       message: "Internal server error",

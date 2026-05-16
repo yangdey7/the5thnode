@@ -23,6 +23,27 @@ export type ApplicationStatus =
 
 export type JobStatus = "active" | "closed";
 
+export type EmploymentType =
+  | "full_time"
+  | "part_time"
+  | "contract"
+  | "internship"
+  | "temporary";
+
+export type Skill = {
+  name: string;
+  category: string;
+  confidence?: number;
+};
+
+export type ApiResponse<T> = {
+  data: T | null;
+  error: null | {
+    message: string;
+    code: string;
+  };
+};
+
 export interface AuthUser {
   id: string;
   ndiId: string;
@@ -71,6 +92,7 @@ export interface PublicCredentialVerification {
 export interface MatchedCandidate {
   candidateId: string;
   anonymousDisplayCode: string;
+  displayCode?: string;
   skills: string[];
   credentialTitles: string[];
   matchScore: number;
@@ -79,6 +101,7 @@ export interface MatchedCandidate {
   verificationStatus: VerificationResult;
   consentStatus: ConsentStatus | null;
   hasApprovedConsent: boolean;
+  hasConsent?: boolean;
   profile?: {
     name: string;
     ndiId: string;

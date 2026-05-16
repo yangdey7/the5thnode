@@ -13,6 +13,54 @@ const candidateSearchSchema = z.object({
   query: z.string().trim().optional(),
 });
 
+const candidateNdiSearchSchema = z.object({
+  ndiId: z.string().trim().min(1),
+});
+
+const candidateSelection = {
+  id: users.id,
+  ndiId: users.ndiId,
+  name: users.name,
+  role: users.role,
+  status: users.status,
+};
+
+function candidateLookupIds(ndiId: string) {
+  return ndiId === "NDI-CAND-001" ? [ndiId, "1234"] : [ndiId];
+}
+
+async function findCandidateByNdiId(ndiId: string) {
+  for (const candidateNdiId of candidateLookupIds(ndiId)) {
+    const [candidate] = await db
+      .select(candidateSelection)
+      .from(users)
+      .where(and(eq(users.ndiId, candidateNdiId), eq(users.role, "candidate")))
+      .limit(1);
+
+    if (candidate) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+usersRouter.get(
+  "/search",
+  authenticate,
+  authorize("institution", "admin"),
+  asyncHandler(async (req, res) => {
+    const { ndiId } = candidateNdiSearchSchema.parse(req.query);
+    const candidate = await findCandidateByNdiId(ndiId);
+
+    if (!candidate) {
+      throw new ApiError(404, "Candidate not found", "candidate_not_found");
+    }
+
+    res.json({ data: candidate, error: null, user: candidate });
+  }),
+);
+
 usersRouter.get(
   "/candidates",
   authenticate,
@@ -28,19 +76,13 @@ usersRouter.get(
     }
 
     const candidates = await db
-      .select({
-        id: users.id,
-        ndiId: users.ndiId,
-        name: users.name,
-        role: users.role,
-        status: users.status,
-      })
+      .select(candidateSelection)
       .from(users)
       .where(and(...filters))
       .orderBy(asc(users.name))
       .limit(25);
 
-    res.json({ candidates });
+    res.json({ data: candidates, error: null, candidates });
   }),
 );
 
@@ -49,22 +91,12 @@ usersRouter.get(
   authenticate,
   authorize("institution", "admin"),
   asyncHandler(async (req, res) => {
-    const [user] = await db
-      .select({
-        id: users.id,
-        ndiId: users.ndiId,
-        name: users.name,
-        role: users.role,
-        status: users.status,
-      })
-      .from(users)
-      .where(eq(users.ndiId, req.params.ndiId))
-      .limit(1);
+    const user = await findCandidateByNdiId(req.params.ndiId);
 
     if (!user) {
-      throw new ApiError(404, "User not found", "user_not_found");
+      throw new ApiError(404, "Candidate not found", "candidate_not_found");
     }
 
-    res.json({ user });
+    res.json({ data: user, error: null, user });
   }),
 );

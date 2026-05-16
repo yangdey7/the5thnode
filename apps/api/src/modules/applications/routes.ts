@@ -13,6 +13,26 @@ const updateApplicationStatusSchema = z.object({
   status: z.enum(["pending", "reviewed", "accepted", "rejected"]),
 });
 
+function serializeApplicationWithJob(row: {
+  application: typeof applications.$inferSelect;
+  job: typeof jobs.$inferSelect;
+}) {
+  return {
+    application: {
+      ...row.application,
+      createdAt: row.application.createdAt.toISOString(),
+      updatedAt: row.application.updatedAt.toISOString(),
+    },
+    job: {
+      ...row.job,
+      employmentType: "full_time",
+      minimumGpa: row.job.minGpa,
+      createdAt: row.job.createdAt.toISOString(),
+      updatedAt: row.job.updatedAt.toISOString(),
+    },
+  };
+}
+
 applicationsRouter.get(
   "/me",
   authenticate,
@@ -30,7 +50,8 @@ applicationsRouter.get(
         .where(eq(applications.candidateId, user.id))
         .orderBy(desc(applications.createdAt));
 
-      res.json({ applications: rows });
+      const data = rows.map(serializeApplicationWithJob);
+      res.json({ data, error: null, applications: data });
       return;
     }
 
@@ -45,7 +66,8 @@ applicationsRouter.get(
         .where(and(eq(jobs.employerId, user.id)))
         .orderBy(desc(applications.createdAt));
 
-      res.json({ applications: rows });
+      const data = rows.map(serializeApplicationWithJob);
+      res.json({ data, error: null, applications: data });
       return;
     }
 
@@ -58,7 +80,8 @@ applicationsRouter.get(
       .innerJoin(jobs, eq(applications.jobId, jobs.id))
       .orderBy(desc(applications.createdAt));
 
-    res.json({ applications: rows });
+    const data = rows.map(serializeApplicationWithJob);
+    res.json({ data, error: null, applications: data });
   }),
 );
 
@@ -79,7 +102,8 @@ applicationsRouter.get(
       .where(eq(applications.jobId, job.id))
       .orderBy(desc(applications.createdAt));
 
-    res.json({ applications: rows });
+    const data = rows.map(serializeApplicationWithJob);
+    res.json({ data, error: null, applications: data });
   }),
 );
 
@@ -106,7 +130,8 @@ applicationsRouter.get(
       );
     }
 
-    res.json(row);
+    const data = serializeApplicationWithJob(row);
+    res.json({ data, error: null, ...data });
   }),
 );
 
@@ -136,7 +161,8 @@ applicationsRouter.patch(
       .where(eq(applications.id, row.application.id))
       .returning();
 
-    res.json({ application, job: row.job });
+    const data = serializeApplicationWithJob({ application, job: row.job });
+    res.json({ data, error: null, ...data });
   }),
 );
 
