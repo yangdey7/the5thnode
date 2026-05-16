@@ -27,7 +27,6 @@ app.use(
   }),
 );
 app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: false }));
 
 app.get("/api/health", (_req, res) => {
   res.json({

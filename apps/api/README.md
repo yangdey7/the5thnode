@@ -26,7 +26,7 @@ NEXT_PUBLIC_API_URL=http://localhost:4000/api
 
 ## Demo users
 
-- Candidate: `Dorji Sonam`, `1234`
+- Candidate: `Karma Dorji`, `NDI-CAND-001`
 - Institution: `Royal Thimphu College`, `NDI-INST-001`
 - Employer: `Bhutan Tech Solutions`, `NDI-EMP-001`
 - Admin: `System Admin`, `NDI-ADMIN-001`
@@ -37,8 +37,8 @@ Example request body:
 
 ```json
 {
-  "ndiId": "1234",
-  "name": "Dorji Sonam",
+  "ndiId": "NDI-CAND-001",
+  "name": "Karma Dorji",
   "role": "candidate"
 }
 ```
