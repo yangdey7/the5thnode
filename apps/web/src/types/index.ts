@@ -34,7 +34,7 @@ export type AuthResponse = {
 
 export type NdiLoginSession = {
   sessionId: string;
-  mode: "ndi" | "mock";
+  mode: "ndi";
   status: "pending" | "approved" | "expired";
   proofRequestThreadId: string;
   proofRequestURL: string;
@@ -42,7 +42,7 @@ export type NdiLoginSession = {
   expiresAt: string;
   qrPayload: string;
   qrCodeDataUrl: string;
-  webhookSubscribed: boolean;
+  natsSubscribed: boolean;
   demoUser: {
     ndiId: string;
     name: string;

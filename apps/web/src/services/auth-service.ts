@@ -24,12 +24,6 @@ export function createNdiLoginSession(role: Role) {
   });
 }
 
-export function verifyNdiLoginSession(sessionId: string) {
-  return apiRequest<AuthResponse>(`/auth/ndi/sessions/${sessionId}/verify`, {
-    method: "POST"
-  });
-}
-
 export function getNdiLoginSession(sessionId: string) {
   return apiRequest<NdiLoginSession>(`/auth/ndi/sessions/${sessionId}`);
 }
