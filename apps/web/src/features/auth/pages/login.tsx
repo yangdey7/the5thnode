@@ -15,7 +15,7 @@ import { LoginVisual } from "@/features/auth/components/login-visual";
 import { RoleSelectionCard } from "@/features/auth/components/role-selection-card";
 import { useAuthStore } from "@/features/auth/store";
 import { getErrorMessage } from "@/services/api-client";
-import { createNdiLoginSession, getNdiLoginSession } from "@/services/auth-service";
+import { createNdiLoginSession, getNdiLoginSession, verifyNdiLoginSession } from "@/services/auth-service";
 import { getRoleDashboardPath, type NdiLoginSession, type Role } from "@/types";
 
 export function LoginExperience() {
@@ -25,12 +25,9 @@ export function LoginExperience() {
   const [selectedRole, setSelectedRole] = useState<Role>("candidate");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
   const [ndiSession, setNdiSession] = useState<NdiLoginSession | null>(null);
   const nextPath = useMemo(() => searchParams.get("next"), [searchParams]);
-  const pendingNdiSessionId =
-    ndiSession?.mode === "ndi" && ndiSession.status === "pending"
-      ? ndiSession.sessionId
-      : null;
 
   useEffect(() => {
     if (isHydrated && user) {
@@ -53,44 +50,25 @@ export function LoginExperience() {
   );
 
   useEffect(() => {
-    if (!pendingNdiSessionId) {
+    if (!ndiSession || ndiSession.mode !== "ndi" || ndiSession.status !== "pending") {
       return;
     }
 
-    const sessionId = pendingNdiSessionId;
-    let isActive = true;
-
-    async function pollForApproval() {
+    const intervalId = window.setInterval(async () => {
       try {
-        const latestSession = await getNdiLoginSession(sessionId);
-
-        if (!isActive) {
-          return;
-        }
-
+        const latestSession = await getNdiLoginSession(ndiSession.sessionId);
         setNdiSession(latestSession);
 
         if (latestSession.status === "approved" && latestSession.auth) {
           completeLogin(latestSession.auth);
-          return;
-        }
-
-        if (latestSession.status === "failed" || latestSession.status === "expired") {
-          setLoginError(latestSession.error ?? "Bhutan NDI login request could not be completed.");
         }
       } catch (error) {
         setLoginError(getErrorMessage(error));
       }
-    }
+    }, 2500);
 
-    void pollForApproval();
-    const intervalId = window.setInterval(pollForApproval, 1500);
-
-    return () => {
-      isActive = false;
-      window.clearInterval(intervalId);
-    };
-  }, [completeLogin, pendingNdiSessionId]);
+    return () => window.clearInterval(intervalId);
+  }, [completeLogin, ndiSession]);
 
   async function handleLogin() {
     setIsSubmitting(true);
@@ -106,8 +84,28 @@ export function LoginExperience() {
     }
   }
 
+  async function handleDemoVerify() {
+    if (!ndiSession) {
+      return;
+    }
+
+    setIsVerifying(true);
+    setLoginError(null);
+
+    try {
+      const session = await verifyNdiLoginSession(ndiSession.sessionId);
+      completeLogin(session);
+    } catch (error) {
+      setLoginError(getErrorMessage(error));
+    } finally {
+      setIsVerifying(false);
+    }
+  }
+
   function handleCloseNdiModal() {
-    setNdiSession(null);
+    if (!isVerifying) {
+      setNdiSession(null);
+    }
   }
 
   return (
@@ -128,7 +126,7 @@ export function LoginExperience() {
                 </div>
               </div>
               <Badge variant="outline" className="hidden bg-white text-primary sm:inline-flex">
-                Passwordless NDI
+                Mock NDI
               </Badge>
             </div>
 
@@ -180,7 +178,7 @@ export function LoginExperience() {
                 className="mx-auto h-56 w-56 rounded-xl bg-white p-2 shadow-sm"
               />
               <p className="mt-4 text-sm font-semibold text-slate-900">
-                {roleLabels[selectedRole]} passwordless login request
+                {roleLabels[selectedRole]} verification request
               </p>
               {ndiSession.demoUser ? (
                 <p className="mt-1 text-[13px] text-slate-500">
@@ -190,13 +188,15 @@ export function LoginExperience() {
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <p className="text-sm font-semibold text-slate-900">Bhutan NDI Demo app verification</p>
-              <p className="mt-2 text-sm leading-6 text-slate-500">
-                Scan this QR with the Bhutan NDI Demo app. The QR encodes the exact proofRequestURL returned by the NDI
-                proof-request API. After approval, the backend receives the proof over NDI NATS and this page
-                signs you in automatically.
+              <p className="text-sm font-semibold text-slate-900">
+                {ndiSession.mode === "ndi" ? "Bhutan NDI Demo app verification" : "Local demo verification"}
               </p>
-              {ndiSession.deepLinkURL ? (
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                {ndiSession.mode === "ndi"
+                  ? "Scan this QR with the Bhutan NDI Demo app. After approval, the backend receives the proof over the configured webhook and this page signs you in automatically."
+                  : "NDI credentials are not configured yet, so this QR is a local fallback. Use the demo verification button to simulate mobile approval."}
+              </p>
+              {ndiSession.mode === "ndi" && ndiSession.deepLinkURL ? (
                 <a
                   href={ndiSession.deepLinkURL}
                   className="mt-4 inline-flex text-sm font-semibold text-primary underline-offset-4 hover:underline"
@@ -204,22 +204,9 @@ export function LoginExperience() {
                   Open Bhutan NDI Demo app
                 </a>
               ) : null}
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                  QR payload / proofRequestURL
-                </p>
-                <p className="mt-1 break-all font-mono text-[12px] leading-5 text-slate-600">
-                  {ndiSession.qrPayload}
-                </p>
-              </div>
-              {!ndiSession.natsSubscribed ? (
+              {ndiSession.mode === "ndi" && !ndiSession.webhookSubscribed ? (
                 <p className="mt-3 rounded-xl border border-brand-gold/30 bg-brand-gold/10 px-3 py-2 text-[13px] leading-5 text-slate-700">
-                  QR creation is real, but login completion needs NDI_NATS_NKEY so wallet proof events can reach this API.
-                </p>
-              ) : null}
-              {ndiSession.error ? (
-                <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] leading-5 text-red-700">
-                  {ndiSession.error}
+                  QR creation is real, but login completion needs webhook env values so the wallet proof can reach this API.
                 </p>
               ) : null}
               <p className="mt-3 text-[13px] text-slate-500">
@@ -227,18 +214,14 @@ export function LoginExperience() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-primary/15 bg-primary/5 px-4 py-3 text-center">
-              <p className="text-sm font-semibold text-primary">
-                {ndiSession.status === "failed"
-                  ? "Bhutan NDI request failed"
-                  : "Waiting for Bhutan NDI approval"}
-              </p>
-              <p className="mt-1 text-[13px] leading-5 text-slate-500">
-                {ndiSession.status === "failed"
-                  ? "Close this window and generate a new QR to try again."
-                  : "This page will redirect automatically after you approve the request in the app."}
-              </p>
-            </div>
+            <Button className="h-12 w-full" onClick={handleDemoVerify} disabled={isVerifying}>
+              <ShieldCheck className="mr-2 h-5 w-5" aria-hidden="true" />
+              {isVerifying
+                ? "Checking verification..."
+                : ndiSession.mode === "ndi"
+                  ? "Check NDI Approval"
+                  : "Verify with Demo NDI App"}
+            </Button>
 
             {loginError ? (
               <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] leading-5 text-slate-600">
