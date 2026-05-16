@@ -1,0 +1,466 @@
+{
+  "info": {
+    "_postman_id": "a8f6d503-6fc0-450d-a72d-7385e7a6f88f",
+    "name": "DrukCred Backend Phase 2 Basic",
+    "description": "Basic import-safe Postman collection for DrukCred backend-phase2. Set tokens manually after login.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api"
+    },
+    {
+      "key": "candidateToken",
+      "value": ""
+    },
+    {
+      "key": "institutionToken",
+      "value": ""
+    },
+    {
+      "key": "employerToken",
+      "value": ""
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "candidateId",
+      "value": ""
+    },
+    {
+      "key": "credentialId",
+      "value": ""
+    },
+    {
+      "key": "credentialHash",
+      "value": ""
+    },
+    {
+      "key": "resumeId",
+      "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    },
+    {
+      "key": "applicationId",
+      "value": ""
+    },
+    {
+      "key": "consentRequestId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "01 Login Candidate",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ndiId\": \"NDI-CAND-001\",\n  \"name\": \"Karma Dorji\",\n  \"role\": \"candidate\",\n  \"email\": \"karma.dorji@example.bt\",\n  \"phone\": \"+975-17111111\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/mock-login"
+      }
+    },
+    {
+      "name": "02 Login Institution",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ndiId\": \"NDI-INST-001\",\n  \"name\": \"Royal Thimphu College\",\n  \"role\": \"institution\",\n  \"email\": \"registrar@rtc.bt\",\n  \"phone\": \"+975-17222222\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/mock-login"
+      }
+    },
+    {
+      "name": "03 Login Employer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ndiId\": \"NDI-EMP-001\",\n  \"name\": \"Bhutan Tech Solutions\",\n  \"role\": \"employer\",\n  \"email\": \"hr@bhutantech.bt\",\n  \"phone\": \"+975-17333333\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/mock-login"
+      }
+    },
+    {
+      "name": "04 Login Admin",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ndiId\": \"NDI-ADMIN-001\",\n  \"name\": \"System Admin\",\n  \"role\": \"admin\",\n  \"email\": \"admin@drukcred.bt\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/mock-login"
+      }
+    },
+    {
+      "name": "05 Auth Me",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/me"
+      }
+    },
+    {
+      "name": "06 Search Candidates",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{institutionToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/users/candidates?query=Karma"
+      }
+    },
+    {
+      "name": "07 Issue Credential",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{institutionToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"candidateNdiId\": \"NDI-CAND-001\",\n  \"title\": \"Postman Test Credential\",\n  \"credentialType\": \"certificate\",\n  \"courseName\": \"Backend Phase 2 API Testing\",\n  \"description\": \"Credential issued from Postman to test the Phase 2 API.\",\n  \"grade\": \"A\",\n  \"gpa\": 3.75,\n  \"issuedAt\": \"2026-05-16T00:00:00.000Z\",\n  \"expiresAt\": null\n}"
+        },
+        "url": "{{baseUrl}}/credentials"
+      }
+    },
+    {
+      "name": "08 Candidate Credentials",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/credentials/me"
+      }
+    },
+    {
+      "name": "09 Get Credential",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/credentials/{{credentialId}}"
+      }
+    },
+    {
+      "name": "10 Verify Credential By ID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/verify/{{credentialId}}"
+      }
+    },
+    {
+      "name": "11 Verify Credential By Hash",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"hash\": \"{{credentialHash}}\"\n}"
+        },
+        "url": "{{baseUrl}}/verify/hash"
+      }
+    },
+    {
+      "name": "12 Candidate Resumes",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/resumes/me"
+      }
+    },
+    {
+      "name": "13 Get Resume",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/resumes/{{resumeId}}"
+      }
+    },
+    {
+      "name": "14 Create Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{employerToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Postman QA Engineer\",\n  \"company\": \"Bhutan Tech Solutions\",\n  \"location\": \"Thimphu, Bhutan\",\n  \"description\": \"Test backend APIs and document reliable integration workflows.\",\n  \"requiredSkills\": [\"TypeScript\", \"PostgreSQL\", \"API Design\"],\n  \"preferredSkills\": [\"Docker\", \"Git\"],\n  \"minGpa\": 3.0\n}"
+        },
+        "url": "{{baseUrl}}/jobs"
+      }
+    },
+    {
+      "name": "15 List Jobs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/jobs"
+      }
+    },
+    {
+      "name": "16 Get Job",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/jobs/{{jobId}}"
+      }
+    },
+    {
+      "name": "17 Apply To Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/jobs/{{jobId}}/apply"
+      }
+    },
+    {
+      "name": "18 Candidate Applications",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/applications/me"
+      }
+    },
+    {
+      "name": "19 Update Application Status",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{employerToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"reviewed\"\n}"
+        },
+        "url": "{{baseUrl}}/applications/{{applicationId}}/status"
+      }
+    },
+    {
+      "name": "20 Candidate Matched Jobs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/matching/me/jobs"
+      }
+    },
+    {
+      "name": "21 Employer Matched Candidates",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{employerToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/matching/jobs/{{jobId}}/candidates"
+      }
+    },
+    {
+      "name": "22 Create Consent Request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{employerToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"candidateId\": \"{{candidateId}}\",\n  \"jobId\": \"{{jobId}}\",\n  \"requestType\": \"profile_access\",\n  \"message\": \"Please approve access for Postman API testing.\"\n}"
+        },
+        "url": "{{baseUrl}}/consent-requests"
+      }
+    },
+    {
+      "name": "23 Candidate Consent Requests",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/consent-requests/me"
+      }
+    },
+    {
+      "name": "24 Approve Consent Request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{candidateToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/consent-requests/{{consentRequestId}}/approve"
+      }
+    },
+    {
+      "name": "25 Admin Users",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/users"
+      }
+    },
+    {
+      "name": "26 Admin Institutions",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/institutions"
+      }
+    },
+    {
+      "name": "27 Admin Verification Logs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/verification-logs"
+      }
+    }
+  ]
+}
