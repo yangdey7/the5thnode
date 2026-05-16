@@ -1,20 +1,44 @@
 "use client";
 
-import { BadgeCheck, BrainCircuit, BriefcaseBusiness, FileUp, LockKeyhole, QrCode, ShieldCheck } from "lucide-react";
+import {
+  BadgeCheck,
+  BrainCircuit,
+  BriefcaseBusiness,
+  FileUp,
+  LockKeyhole,
+  QrCode,
+  ShieldCheck,
+} from "lucide-react";
 import { useState } from "react";
 
-import { DashboardSection, ProgressBar, ProgressRing } from "@/features/dashboard/components/dashboard-section";
+import {
+  DashboardSection,
+  ProgressBar,
+  ProgressRing,
+} from "@/features/dashboard/components/dashboard-section";
 import { candidateMock } from "@/features/dashboard/data/day2-mock-data";
 import { Button } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/empty-state";
 import { getNavItem } from "@/constants/navigation";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 
 export function CandidateDashboard() {
   const activeSlug = useDashboardSection();
   const navItem = getNavItem("candidate", activeSlug);
-  const [handledRequests, setHandledRequests] = useState<Record<string, "approved" | "rejected">>({});
+  const [handledRequests, setHandledRequests] = useState<
+    Record<string, "approved" | "rejected">
+  >({});
+  const pendingRequests = candidateMock.requests.filter(
+    (request) => !handledRequests[request.employer],
+  );
 
   return (
     <div className="grid gap-6">
@@ -25,9 +49,12 @@ export function CandidateDashboard() {
               <Badge variant="outline" className="bg-white text-primary">
                 {navItem.label}
               </Badge>
-              <h2 className="mt-4 text-3xl font-bold tracking-tight text-slate-950">{candidateMock.profile.name}</h2>
+              <h2 className="mt-4 text-3xl font-bold tracking-tight text-slate-950">
+                {candidateMock.profile.name}
+              </h2>
               <p className="mt-2 text-sm leading-6 text-slate-500">
-                {candidateMock.profile.role} based in {candidateMock.profile.location}. AI-ready profile with verified
+                {candidateMock.profile.role} based in{" "}
+                {candidateMock.profile.location}. AI-ready profile with verified
                 credentials and candidate-controlled sharing.
               </p>
               <div className="mt-5 flex flex-wrap gap-3">
@@ -56,7 +83,10 @@ export function CandidateDashboard() {
               </div>
             </div>
             <div className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
-              <ProgressRing value={candidateMock.profile.completion} label="Profile completion" />
+              <ProgressRing
+                value={candidateMock.profile.completion}
+                label="Profile completion"
+              />
             </div>
           </CardContent>
         </Card>
@@ -64,15 +94,21 @@ export function CandidateDashboard() {
         <Card>
           <CardHeader>
             <CardTitle>Trust Snapshot</CardTitle>
-            <CardDescription>Personal readiness signals for employers.</CardDescription>
+            <CardDescription>
+              Personal readiness signals for employers.
+            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
             {[
               ["Credential strength", 92],
               ["Resume clarity", 86],
-              ["Consent readiness", 78]
+              ["Consent readiness", 78],
             ].map(([label, value]) => (
-              <ProgressBar key={label} label={String(label)} value={Number(value)} />
+              <ProgressBar
+                key={label}
+                label={String(label)}
+                value={Number(value)}
+              />
             ))}
           </CardContent>
         </Card>
@@ -92,21 +128,29 @@ export function CandidateDashboard() {
               <CardContent className="grid h-full gap-5 p-6">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-lg font-semibold text-slate-950">{credential.title}</p>
-                    <p className="mt-2 text-sm text-slate-500">{credential.institution}</p>
+                    <p className="text-lg font-semibold text-slate-950">
+                      {credential.title}
+                    </p>
+                    <p className="mt-2 text-sm text-slate-500">
+                      {credential.institution}
+                    </p>
                   </div>
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-white shadow-sm">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#5ED8A5]/30 bg-[#5ED8A5]/10 text-[#5ED8A5] shadow-sm">
                     <QrCode className="h-5 w-5" aria-hidden="true" />
                   </div>
                 </div>
                 <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
                   <div className="flex justify-between gap-4">
                     <span className="text-slate-500">Issued</span>
-                    <span className="font-medium text-slate-900">{credential.issued}</span>
+                    <span className="font-medium text-slate-900">
+                      {credential.issued}
+                    </span>
                   </div>
                   <div className="flex justify-between gap-4">
                     <span className="text-slate-500">Expires</span>
-                    <span className="font-medium text-slate-900">{credential.expires}</span>
+                    <span className="font-medium text-slate-900">
+                      {credential.expires}
+                    </span>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -129,16 +173,27 @@ export function CandidateDashboard() {
       >
         <div className="grid gap-4 xl:grid-cols-3">
           {candidateMock.matches.map((match) => (
-            <Card key={match.title} className="transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+            <Card
+              key={match.title}
+              className="transition duration-200 hover:-translate-y-0.5 hover:shadow-lg"
+            >
               <CardContent className="grid gap-5 p-6">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-lg font-semibold text-slate-950">{match.title}</p>
-                    <p className="mt-1 text-sm text-slate-500">{match.employer}</p>
+                    <p className="text-lg font-semibold text-slate-950">
+                      {match.title}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {match.employer}
+                    </p>
                   </div>
                   <div className="rounded-2xl bg-slate-100 px-3 py-2 text-center">
-                    <p className="text-xl font-bold text-primary">{match.match}%</p>
-                    <p className="text-[11px] font-medium text-slate-500">match</p>
+                    <p className="text-xl font-bold text-primary">
+                      {match.match}%
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-500">
+                      match
+                    </p>
                   </div>
                 </div>
                 <ProgressBar value={match.match} />
@@ -151,14 +206,23 @@ export function CandidateDashboard() {
                 </div>
                 <div className="grid gap-2">
                   {match.indicators.map((indicator) => (
-                    <div key={indicator} className="flex items-center gap-2 text-sm text-slate-600">
-                      <BrainCircuit className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <div
+                      key={indicator}
+                      className="flex items-center gap-2 text-sm text-slate-600"
+                    >
+                      <BrainCircuit
+                        className="h-4 w-4 text-primary"
+                        aria-hidden="true"
+                      />
                       {indicator}
                     </div>
                   ))}
                 </div>
                 <Button variant="outline">
-                  <BriefcaseBusiness className="mr-2 h-4 w-4" aria-hidden="true" />
+                  <BriefcaseBusiness
+                    className="mr-2 h-4 w-4"
+                    aria-hidden="true"
+                  />
                   View Job
                 </Button>
               </CardContent>
@@ -173,10 +237,8 @@ export function CandidateDashboard() {
         description="Consent-first access requests keep identity sharing explicit and candidate-controlled."
       >
         <div className="grid gap-4 lg:grid-cols-2">
-          {candidateMock.requests.map((request) => {
-            const state = handledRequests[request.employer];
-
-            return (
+          {pendingRequests.length > 0 ? (
+            pendingRequests.map((request) => (
               <Card key={request.employer}>
                 <CardContent className="p-6">
                   <div className="flex items-start gap-4">
@@ -186,35 +248,63 @@ export function CandidateDashboard() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                          <p className="font-semibold text-slate-950">{request.employer}</p>
-                          <p className="mt-1 text-sm text-slate-500">{request.time}</p>
+                          <p className="font-semibold text-slate-950">
+                            {request.employer}
+                          </p>
+                          <p className="mt-1 text-sm text-slate-500">
+                            {request.time}
+                          </p>
                         </div>
-                        {state ? <StatusBadge status={state} /> : <StatusBadge status="pending" />}
+                        <StatusBadge status="pending" />
                       </div>
-                      <p className="mt-4 text-sm leading-6 text-slate-600">{request.requested}</p>
-                      <p className="mt-3 text-[13px] leading-5 text-slate-500">
-                        Approving reveals only the listed fields. You can revoke access from consent settings.
+                      <p className="mt-4 text-sm leading-6 text-slate-600">
+                        {request.requested}
                       </p>
-                      {!state ? (
-                        <div className="mt-5 flex flex-wrap gap-3">
-                          <Button size="sm" onClick={() => setHandledRequests((prev) => ({ ...prev, [request.employer]: "approved" }))}>
-                            Approve
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setHandledRequests((prev) => ({ ...prev, [request.employer]: "rejected" }))}
-                          >
-                            Reject
-                          </Button>
-                        </div>
-                      ) : null}
+                      <p className="mt-3 text-[13px] leading-5 text-slate-500">
+                        Approving reveals only the listed fields. You can revoke
+                        access from consent settings.
+                      </p>
+                      <div className="mt-5 flex flex-wrap gap-3">
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            setHandledRequests((prev) => ({
+                              ...prev,
+                              [request.employer]: "approved",
+                            }))
+                          }
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setHandledRequests((prev) => ({
+                              ...prev,
+                              [request.employer]: "rejected",
+                            }))
+                          }
+                        >
+                          Reject
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </CardContent>
               </Card>
-            );
-          })}
+            ))
+          ) : (
+            <div className="lg:col-span-2">
+              <EmptyState
+                icon={LockKeyhole}
+                title="No pending employer requests"
+                description="Approved and rejected requests move into consent history. New access requests will appear here for review."
+                actionLabel="Restore Demo Requests"
+                onAction={() => setHandledRequests({})}
+              />
+            </div>
+          )}
         </div>
       </DashboardSection>
     </div>
