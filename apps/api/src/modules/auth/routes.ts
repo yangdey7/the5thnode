@@ -88,7 +88,13 @@ function serializeNdiSession(session: NdiSession) {
   return {
     sessionId: session.id,
     mode: session.mode,
-    status: session.auth ? "approved" : expired ? "expired" : "pending",
+    status: session.auth
+      ? "approved"
+      : session.error
+        ? "failed"
+        : expired
+          ? "expired"
+          : "pending",
     proofRequestThreadId: session.proofRequestThreadId,
     proofRequestURL: session.proofRequestURL,
     deepLinkURL: session.deepLinkURL,
@@ -249,7 +255,9 @@ async function finalizeNdiProof(payload: unknown) {
   }
 
   if (proof.verification_result !== "ProofValidated") {
-    session.error = "Bhutan NDI proof was not validated";
+    session.error = `Bhutan NDI proof was not validated${
+      proof.verification_result ? `: ${proof.verification_result}` : ""
+    }`;
     unwatchNdiProofThread(threadId);
     return true;
   }
