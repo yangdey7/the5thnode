@@ -26,9 +26,9 @@ export const roleIcons: Record<Role, LucideIcon> = {
 export const demoUsers: Record<Role, User> = {
   candidate: {
     id: "demo-candidate",
-    ndiId: "1234",
-    name: "Dorji Sonam",
-    email: "dorji.sonam@example.bt",
+    ndiId: "NDI-CAND-001",
+    name: "Karma Dorji",
+    email: "karma.dorji@example.bt",
     phone: "+975-17111111",
     role: "candidate",
     status: "active",
