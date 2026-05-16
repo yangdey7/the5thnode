@@ -35,7 +35,7 @@ export type AuthResponse = {
 export type NdiLoginSession = {
   sessionId: string;
   mode: "ndi";
-  status: "pending" | "approved" | "expired";
+  status: "pending" | "approved" | "expired" | "failed";
   proofRequestThreadId: string;
   proofRequestURL: string;
   deepLinkURL: string | null;

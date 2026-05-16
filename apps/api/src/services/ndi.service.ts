@@ -129,24 +129,16 @@ async function ndiRequest<TResponse>(path: string, init: RequestInit) {
 function getNdiLoginRestrictions() {
   const restriction: NdiProofRestriction = {};
 
-  if (env.NDI_LOGIN_SCHEMA_ID) {
-    restriction.schema_id = env.NDI_LOGIN_SCHEMA_ID;
-  }
-
-  if (env.NDI_LOGIN_SCHEMA_NAME) {
+  if (env.NDI_LOGIN_CRED_DEF_ID) {
+    restriction.cred_def_id = env.NDI_LOGIN_CRED_DEF_ID;
+  } else if (env.NDI_LOGIN_SCHEMA_NAME) {
     restriction.schema_name = env.NDI_LOGIN_SCHEMA_NAME;
-  }
-
-  if (env.NDI_LOGIN_SCHEMA_VERSION) {
-    restriction.schema_version = env.NDI_LOGIN_SCHEMA_VERSION;
+  } else if (env.NDI_LOGIN_SCHEMA_ID) {
+    restriction.schema_id = env.NDI_LOGIN_SCHEMA_ID;
   }
 
   if (env.NDI_LOGIN_ISSUER_DID) {
     restriction.issuer_did = env.NDI_LOGIN_ISSUER_DID;
-  }
-
-  if (env.NDI_LOGIN_CRED_DEF_ID) {
-    restriction.cred_def_id = env.NDI_LOGIN_CRED_DEF_ID;
   }
 
   return [restriction];

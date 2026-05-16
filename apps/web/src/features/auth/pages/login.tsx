@@ -72,6 +72,11 @@ export function LoginExperience() {
 
         if (latestSession.status === "approved" && latestSession.auth) {
           completeLogin(latestSession.auth);
+          return;
+        }
+
+        if (latestSession.status === "failed" || latestSession.status === "expired") {
+          setLoginError(latestSession.error ?? "Bhutan NDI login request could not be completed.");
         }
       } catch (error) {
         setLoginError(getErrorMessage(error));
@@ -223,15 +228,26 @@ export function LoginExperience() {
                   QR creation is real, but login completion needs NDI_NATS_NKEY so wallet proof events can reach this API.
                 </p>
               ) : null}
+              {ndiSession.error ? (
+                <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] leading-5 text-red-700">
+                  {ndiSession.error}
+                </p>
+              ) : null}
               <p className="mt-3 text-[13px] text-slate-500">
                 Expires at {new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit" }).format(new Date(ndiSession.expiresAt))}
               </p>
             </div>
 
             <div className="rounded-2xl border border-primary/15 bg-primary/5 px-4 py-3 text-center">
-              <p className="text-sm font-semibold text-primary">Waiting for Bhutan NDI approval</p>
+              <p className="text-sm font-semibold text-primary">
+                {ndiSession.status === "failed"
+                  ? "Bhutan NDI request failed"
+                  : "Waiting for Bhutan NDI approval"}
+              </p>
               <p className="mt-1 text-[13px] leading-5 text-slate-500">
-                This page will redirect automatically after you approve the request in the app.
+                {ndiSession.status === "failed"
+                  ? "Close this window and generate a new QR to try again."
+                  : "This page will redirect automatically after you approve the request in the app."}
               </p>
             </div>
 
