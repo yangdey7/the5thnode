@@ -21,6 +21,18 @@ type NdiProofRequestResponse = {
   };
 };
 
+type NdiIssueCredentialResponse = {
+  statusCode: number;
+  message: string;
+  data: {
+    credInviteURL: string;
+    deepLinkURL?: string;
+    issueCredThreadId: string;
+    relationshipDid?: string;
+    revocationId?: string;
+  };
+};
+
 type NdiProofHandler = (payload: unknown) => unknown | Promise<unknown>;
 type NdiProofRestriction = {
   schema_id?: string;
@@ -49,6 +61,14 @@ let natsSubscriptionStarted = false;
 
 const proofThreadHandlers = new Map<string, NdiProofHandler>();
 
+export type NdiAcademicCertificateCredentialData = {
+  "Issuer Name": string;
+  "Student ID": number;
+  "Student Name": string;
+  "Title of Award": string;
+  "College Name": string;
+};
+
 export function isNdiVerifierConfigured() {
   return Boolean(
     env.NDI_CLIENT_ID &&
@@ -62,6 +82,15 @@ export function isNdiVerifierConfigured() {
 export function isNdiNatsConfigured() {
   return Boolean(
     isNdiVerifierConfigured() &&
+      env.NDI_NATS_URL &&
+      env.NDI_NATS_NKEY,
+  );
+}
+
+export function isNdiIssuerConfigured() {
+  return Boolean(
+    isNdiVerifierConfigured() &&
+      env.NDI_ACADEMIC_CERTIFICATE_SCHEMA_ID &&
       env.NDI_NATS_URL &&
       env.NDI_NATS_NKEY,
   );
@@ -166,6 +195,53 @@ export async function createNdiLoginProofRequest() {
       isShortenUrl: true,
     }),
   });
+
+  return response.data;
+}
+
+export async function createNdiHolderDiscoveryProofRequest() {
+  if (!isNdiVerifierConfigured()) {
+    throw new Error(
+      "NDI_CLIENT_ID, NDI_CLIENT_SECRET, and a login credential restriction are required",
+    );
+  }
+
+  const restrictions = getNdiLoginRestrictions();
+
+  const response = await ndiRequest<NdiProofRequestResponse>("/verifier/v1/proof-request", {
+    method: "POST",
+    body: JSON.stringify({
+      proofName: "Confirm identity to receive Academic Certificate",
+      proofAttributes: [
+        {
+          name: "Full Name",
+          restrictions,
+        },
+      ],
+      purpose: "ekyc",
+      authenticationLevel: "Standard",
+      isShortenUrl: true,
+    }),
+  });
+
+  return response.data;
+}
+
+export async function createNdiAcademicCertificateOffer(input: {
+  holderDID: string;
+  credentialData: NdiAcademicCertificateCredentialData;
+}) {
+  const response = await ndiRequest<NdiIssueCredentialResponse>(
+    "/issuer/v1/issue-credential",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        credentialData: input.credentialData,
+        schemaId: env.NDI_ACADEMIC_CERTIFICATE_SCHEMA_ID,
+        holderDID: input.holderDID,
+      }),
+    },
+  );
 
   return response.data;
 }

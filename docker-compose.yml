@@ -37,6 +37,7 @@ services:
       NDI_LOGIN_SCHEMA_VERSION: ${NDI_LOGIN_SCHEMA_VERSION:-}
       NDI_LOGIN_ISSUER_DID: ${NDI_LOGIN_ISSUER_DID:-}
       NDI_LOGIN_CRED_DEF_ID: ${NDI_LOGIN_CRED_DEF_ID:-}
+      NDI_ACADEMIC_CERTIFICATE_SCHEMA_ID: ${NDI_ACADEMIC_CERTIFICATE_SCHEMA_ID:-https://dev-schema.ngotag.com/schemas/ff021513-94b1-407d-a0ee-bb829531df42}
       NDI_NATS_URL: ${NDI_NATS_URL:-wss://natsdemoclient.bhutanndi.com}
       NDI_NATS_NKEY: ${NDI_NATS_NKEY:-}
     ports:

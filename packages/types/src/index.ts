@@ -23,6 +23,23 @@ export type ApplicationStatus =
 
 export type JobStatus = "active" | "closed";
 
+export type DegreeRequestStatus = "pending" | "approved" | "rejected";
+
+export type DegreeRequestType = "degree" | "degree_conversion";
+
+export type GradeCountry = "india" | "canada" | "australia";
+
+export type GradeScale =
+  | "india_10_point_cgpa"
+  | "india_4_point_gpa"
+  | "india_percentage"
+  | "canada_4_point_gpa"
+  | "canada_letter_grade"
+  | "canada_percentage"
+  | "australia_7_point_gpa"
+  | "australia_wam_percentage"
+  | "australia_percentage";
+
 export type EmploymentType =
   | "full_time"
   | "part_time"
@@ -57,6 +74,70 @@ export interface AuthUser {
 export interface AuthResponse {
   token: string;
   user: AuthUser;
+}
+
+export interface DegreeRequest {
+  id: string;
+  candidateId: string;
+  candidateName: string | null;
+  candidateNdiId: string | null;
+  institutionId: string;
+  institutionName: string | null;
+  reviewedById: string | null;
+  requestType: DegreeRequestType;
+  programName: string;
+  sourceInstitution: string | null;
+  sourceDegreeTitle: string | null;
+  targetCredentialTitle: string;
+  gradingCountry: GradeCountry | null;
+  gradingScale: GradeScale | null;
+  gradeValue: string | null;
+  convertedPercentage: number | null;
+  conversionFormula: string | null;
+  notes: string | null;
+  status: DegreeRequestStatus;
+  ndiIssuanceState: "ready_for_academic_certificate" | null;
+  requestedAt: string;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type NdiCredentialClaimStatus =
+  | "holder_did_pending"
+  | "credential_offer_created"
+  | "accepted"
+  | "failed"
+  | "expired";
+
+export type NdiAcademicCertificateCredentialData = {
+  "Issuer Name": string;
+  "Student ID": number;
+  "Student Name": string;
+  "Title of Award": string;
+  "College Name": string;
+};
+
+export interface NdiCredentialClaimSession {
+  sessionId: string;
+  degreeRequestId: string;
+  status: NdiCredentialClaimStatus;
+  proofRequestThreadId: string;
+  proofRequestURL: string;
+  proofQrCodeDataUrl: string;
+  proofQrPayload: string;
+  deepLinkURL: string | null;
+  expiresAt: string;
+  natsSubscribed: boolean;
+  holderDID?: string;
+  credInviteURL?: string;
+  credInviteQrCodeDataUrl?: string;
+  credentialOfferDeepLinkURL?: string | null;
+  issueCredThreadId?: string;
+  relationshipDid?: string;
+  revocationId?: string;
+  credentialData?: NdiAcademicCertificateCredentialData;
+  error?: string;
 }
 
 export interface CredentialHashInput {

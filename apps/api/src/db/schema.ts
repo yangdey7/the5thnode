@@ -57,6 +57,17 @@ export const verificationResultEnum = pgEnum("verification_result", [
   "not_found",
 ]);
 
+export const degreeRequestStatusEnum = pgEnum("degree_request_status", [
+  "pending",
+  "approved",
+  "rejected",
+]);
+
+export const degreeRequestTypeEnum = pgEnum("degree_request_type", [
+  "degree",
+  "degree_conversion",
+]);
+
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   ndiId: varchar("ndi_id", { length: 64 }).notNull().unique(),
@@ -134,6 +145,46 @@ export const credentials = pgTable("credentials", {
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   revokedReason: text("revoked_reason"),
   reissuedFromId: uuid("reissued_from_id"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const degreeRequests = pgTable("degree_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  candidateId: uuid("candidate_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  institutionId: uuid("institution_id")
+    .notNull()
+    .references(() => institutions.id, { onDelete: "restrict" }),
+  reviewedById: uuid("reviewed_by_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  requestType: degreeRequestTypeEnum("request_type").notNull(),
+  programName: varchar("program_name", { length: 220 }).notNull(),
+  sourceInstitution: varchar("source_institution", { length: 220 }),
+  sourceDegreeTitle: varchar("source_degree_title", { length: 220 }),
+  targetCredentialTitle: varchar("target_credential_title", {
+    length: 220,
+  }).notNull(),
+  gradingCountry: varchar("grading_country", { length: 80 }),
+  gradingScale: varchar("grading_scale", { length: 120 }),
+  gradeValue: varchar("grade_value", { length: 40 }),
+  convertedPercentage: numeric("converted_percentage", {
+    precision: 5,
+    scale: 2,
+  }),
+  conversionFormula: text("conversion_formula"),
+  notes: text("notes"),
+  status: degreeRequestStatusEnum("status").notNull().default("pending"),
+  requestedAt: timestamp("requested_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -241,6 +292,7 @@ export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Institution = typeof institutions.$inferSelect;
 export type Credential = typeof credentials.$inferSelect;
+export type DegreeRequest = typeof degreeRequests.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
 export type Resume = typeof resumes.$inferSelect;
 export type ConsentRequest = typeof consentRequests.$inferSelect;

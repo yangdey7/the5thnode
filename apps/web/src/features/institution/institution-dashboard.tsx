@@ -40,16 +40,23 @@ import {
   MiniBars,
   StepIndicator,
 } from "@/features/dashboard/components/dashboard-section";
+import { useAuthStore } from "@/features/auth/store";
 import { institutionMock } from "@/features/dashboard/data/day2-mock-data";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 import { getErrorMessage } from "@/services/api-client";
 import {
+  formatGradeCountry,
+  formatGradeScale,
+} from "@/utils/grade-conversion";
+import {
   fetchIssuedCredentials,
+  fetchPendingDegreeRequests,
   issueCredential,
   searchCandidateByNdiId,
+  updateDegreeRequestStatus,
   type IssueCredentialInput,
 } from "@/services/phase2-service";
-import type { Credential, User } from "@/types";
+import type { Credential, DegreeRequest, User } from "@/types";
 
 const issuanceSteps = [
   "Candidate Search",
@@ -66,17 +73,44 @@ const candidateFilters = [
 
 export function InstitutionDashboard() {
   const activeSlug = useDashboardSection();
-  const navItem = getNavItem("institution", activeSlug);
+  const normalizedActiveSlug =
+    activeSlug === "verification-queue" ? "pending-requests" : activeSlug;
+  const navItem = getNavItem("institution", normalizedActiveSlug);
   const queryClient = useQueryClient();
+  const token = useAuthStore((state) => state.token);
+  const user = useAuthStore((state) => state.user);
   const [step, setStep] = useState(0);
   const [query, setQuery] = useState("");
   const [candidateFilter, setCandidateFilter] =
     useState<(typeof candidateFilters)[number]>("All");
   const [tableLoading, setTableLoading] = useState(false);
   const [issued, setIssued] = useState(false);
+  const queriesEnabled = Boolean(token && user?.role === "institution");
   const issuedCredentialsQuery = useQuery({
-    queryKey: ["institution", "issued-credentials"],
+    queryKey: ["institution", user?.id, "issued-credentials"],
     queryFn: fetchIssuedCredentials,
+    enabled: queriesEnabled,
+  });
+  const pendingDegreeRequestsQuery = useQuery({
+    queryKey: ["institution", user?.id, "degree-requests", "pending"],
+    queryFn: fetchPendingDegreeRequests,
+    enabled: queriesEnabled,
+    refetchOnMount: "always",
+    staleTime: 0,
+  });
+  const updateDegreeRequestMutation = useMutation({
+    mutationFn: ({
+      id,
+      status,
+    }: {
+      id: string;
+      status: "approved" | "rejected";
+    }) => updateDegreeRequestStatus(id, status),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["institution", user?.id, "degree-requests", "pending"],
+      });
+    },
   });
 
   const filteredCandidates = useMemo(
@@ -100,15 +134,43 @@ export function InstitutionDashboard() {
     window.setTimeout(() => setTableLoading(false), 450);
   }
 
-  if (activeSlug === "issue-credential") {
+  if (normalizedActiveSlug === "issue-credential") {
     return (
       <InstitutionIssueCredential
         issuedCredentials={issuedCredentialsQuery.data ?? []}
         onIssued={() =>
           queryClient.invalidateQueries({
-            queryKey: ["institution", "issued-credentials"],
+            queryKey: ["institution", user?.id, "issued-credentials"],
           })
         }
+      />
+    );
+  }
+
+  if (normalizedActiveSlug === "pending-requests") {
+    return (
+      <InstitutionPendingDegreeRequests
+        requests={pendingDegreeRequestsQuery.data ?? []}
+        loading={pendingDegreeRequestsQuery.isLoading}
+        error={
+          pendingDegreeRequestsQuery.error
+            ? getErrorMessage(pendingDegreeRequestsQuery.error)
+            : null
+        }
+        reviewingId={
+          updateDegreeRequestMutation.isPending
+            ? updateDegreeRequestMutation.variables?.id
+            : null
+        }
+        reviewError={
+          updateDegreeRequestMutation.error
+            ? getErrorMessage(updateDegreeRequestMutation.error)
+            : null
+        }
+        onReview={(id, status) =>
+          updateDegreeRequestMutation.mutate({ id, status })
+        }
+        onRefresh={() => pendingDegreeRequestsQuery.refetch()}
       />
     );
   }
@@ -418,30 +480,31 @@ export function InstitutionDashboard() {
           </Card>
         </DashboardSection>
 
-        <DashboardSection eyebrow="Verification queue" title="Review Queue">
-          <Card>
-            <CardContent className="grid gap-3 p-6">
-              {institutionMock.queue.map((item) => (
-                <div
-                  key={item.title}
-                  className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="font-semibold text-slate-950">
-                        {item.title}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {item.candidate}
-                      </p>
-                    </div>
-                    <StatusBadge status={item.status} />
-                  </div>
-                  <p className="mt-3 text-sm text-slate-600">{item.request}</p>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+        <DashboardSection eyebrow="Pending requests" title="Degree Requests">
+          <InstitutionPendingDegreeRequests
+            requests={pendingDegreeRequestsQuery.data ?? []}
+            loading={pendingDegreeRequestsQuery.isLoading}
+            error={
+              pendingDegreeRequestsQuery.error
+                ? getErrorMessage(pendingDegreeRequestsQuery.error)
+                : null
+            }
+            reviewingId={
+              updateDegreeRequestMutation.isPending
+                ? updateDegreeRequestMutation.variables?.id
+                : null
+            }
+            reviewError={
+              updateDegreeRequestMutation.error
+                ? getErrorMessage(updateDegreeRequestMutation.error)
+                : null
+            }
+            compact
+            onReview={(id, status) =>
+              updateDegreeRequestMutation.mutate({ id, status })
+            }
+            onRefresh={() => pendingDegreeRequestsQuery.refetch()}
+          />
         </DashboardSection>
       </section>
 
@@ -734,5 +797,206 @@ function InstitutionIssueCredential({
         </div>
       </DashboardSection>
     </div>
+  );
+}
+
+type InstitutionPendingDegreeRequestsProps = {
+  requests: DegreeRequest[];
+  loading: boolean;
+  error: string | null;
+  reviewingId: string | null | undefined;
+  reviewError: string | null;
+  compact?: boolean;
+  onReview: (id: string, status: "approved" | "rejected") => void;
+  onRefresh: () => void;
+};
+
+function InstitutionPendingDegreeRequests({
+  requests,
+  loading,
+  error,
+  reviewingId,
+  reviewError,
+  compact = false,
+  onReview,
+  onRefresh,
+}: InstitutionPendingDegreeRequestsProps) {
+  const content = (
+    <Card>
+      <CardContent className="p-6">
+        {reviewError ? (
+          <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {reviewError}
+          </p>
+        ) : null}
+        {error ? (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </p>
+        ) : loading ? (
+          <TableSkeleton columns={compact ? 3 : 5} rows={4} />
+        ) : requests.length > 0 ? (
+          compact ? (
+            <div className="grid gap-3">
+              {requests.slice(0, 4).map((request) => (
+                <div
+                  key={request.id}
+                  className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="font-semibold text-slate-950">
+                        {request.targetCredentialTitle}
+                      </p>
+                      <p className="mt-1 text-sm text-slate-500">
+                        {request.candidateName ?? "Candidate"} -{" "}
+                        {request.candidateNdiId ?? "NDI pending"}
+                      </p>
+                    </div>
+                    <StatusBadge status={request.status} />
+                  </div>
+                  <p className="mt-3 text-sm text-slate-600">
+                    {request.requestType === "degree"
+                      ? "Degree request"
+                      : "Degree conversion"}{" "}
+                    for {request.programName}
+                  </p>
+                  {request.convertedPercentage != null ? (
+                    <p className="mt-2 text-[13px] font-medium text-primary">
+                      {formatGradeCountry(request.gradingCountry) ??
+                        "Foreign"}{" "}
+                      {formatGradeScale(request.gradingScale) ??
+                        "grading scale"}{" "}
+                      converted to {request.convertedPercentage.toFixed(2)}%
+                    </p>
+                  ) : null}
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      disabled={reviewingId === request.id}
+                      onClick={() => onReview(request.id, "approved")}
+                    >
+                      {reviewingId === request.id ? "Reviewing..." : "Approve"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={reviewingId === request.id}
+                      onClick={() => onReview(request.id, "rejected")}
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Candidate</TableHead>
+                  <TableHead>Request</TableHead>
+                  <TableHead>Program</TableHead>
+                  <TableHead>Submitted</TableHead>
+                  <TableHead>Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {requests.map((request) => (
+                  <TableRow key={request.id}>
+                    <TableCell>
+                      <p className="font-medium text-slate-900">
+                        {request.candidateName ?? "Candidate"}
+                      </p>
+                      <p className="text-[13px] text-slate-500">
+                        {request.candidateNdiId ?? "NDI ID unavailable"}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium text-slate-900">
+                        {request.targetCredentialTitle}
+                      </p>
+                      <p className="text-[13px] text-slate-500">
+                        {request.requestType === "degree"
+                          ? "Degree request"
+                          : "Degree conversion"}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <p>{request.programName}</p>
+                      {request.sourceDegreeTitle ? (
+                        <p className="text-[13px] text-slate-500">
+                          {request.sourceDegreeTitle}
+                        </p>
+                      ) : null}
+                      {request.convertedPercentage != null ? (
+                        <p className="mt-1 text-[13px] font-medium text-primary">
+                          {formatGradeCountry(request.gradingCountry) ??
+                            "Foreign"}{" "}
+                          {formatGradeScale(request.gradingScale) ??
+                            "grading scale"}{" "}
+                          {request.gradeValue ? `(${request.gradeValue})` : ""}
+                          {" -> "}
+                          {request.convertedPercentage.toFixed(2)}%
+                        </p>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      {new Date(request.requestedAt).toLocaleString()}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          disabled={reviewingId === request.id}
+                          onClick={() => onReview(request.id, "approved")}
+                        >
+                          {reviewingId === request.id
+                            ? "Reviewing..."
+                            : "Approve"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={reviewingId === request.id}
+                          onClick={() => onReview(request.id, "rejected")}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )
+        ) : (
+          <EmptyState
+            icon={FileCheck2}
+            title="No pending degree requests"
+            description="Candidate degree and degree conversion requests will appear here for issuer review."
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  if (compact) {
+    return content;
+  }
+
+  return (
+    <DashboardSection
+      eyebrow="Verification queue"
+      title="Pending Degree Requests"
+      description="Approve or reject candidate requests before the Academic Certificate NDI issuing flow begins."
+      action={
+        <Button type="button" variant="outline" onClick={onRefresh}>
+          Refresh Requests
+        </Button>
+      }
+    >
+      {content}
+    </DashboardSection>
   );
 }

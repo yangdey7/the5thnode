@@ -39,6 +39,12 @@ const envSchema = z.object({
   NDI_LOGIN_SCHEMA_VERSION: optionalString,
   NDI_LOGIN_ISSUER_DID: optionalString,
   NDI_LOGIN_CRED_DEF_ID: optionalString,
+  NDI_ACADEMIC_CERTIFICATE_SCHEMA_ID: z
+    .string()
+    .url()
+    .default(
+      "https://dev-schema.ngotag.com/schemas/ff021513-94b1-407d-a0ee-bb829531df42",
+    ),
   NDI_NATS_URL: z
     .string()
     .url()

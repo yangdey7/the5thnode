@@ -5,13 +5,18 @@ import {
   BrainCircuit,
   BriefcaseBusiness,
   ExternalLink,
+  FileCheck2,
   FileUp,
+  GraduationCap,
   LockKeyhole,
   QrCode,
+  Send,
   ShieldCheck,
+  Stamp,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import Image from "next/image";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   DashboardSection,
@@ -29,20 +34,40 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/shared/empty-state";
 import { getNavItem } from "@/constants/navigation";
 import { useAuthStore } from "@/features/auth/store";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 import { getErrorMessage } from "@/services/api-client";
 import {
+  convertGradeToPercentagePreview,
+  formatGradeCountry,
+  formatGradeScale,
+  gradeCountryOptions,
+  gradeScaleOptionsByCountry,
+} from "@/utils/grade-conversion";
+import {
   applyToJob,
+  createDegreeRequest,
   fetchCandidateJobMatches,
+  fetchMyDegreeRequests,
   fetchMyApplications,
   fetchMyCredentials,
+  fetchDegreeRequestNdiClaimSession,
   fetchMyResumes,
+  startDegreeRequestNdiClaim,
   uploadResume,
+  type CreateDegreeRequestInput,
 } from "@/services/phase2-service";
-import type { ApplicationWithJob, Credential, MatchedJob, Resume } from "@/types";
+import type {
+  ApplicationWithJob,
+  Credential,
+  DegreeRequest,
+  MatchedJob,
+  NdiCredentialClaimSession,
+  Resume,
+} from "@/types";
 
 export function CandidateDashboard() {
   const activeSlug = useDashboardSection();
@@ -54,6 +79,9 @@ export function CandidateDashboard() {
     Record<string, "approved" | "rejected">
   >({});
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [ndiClaimSession, setNdiClaimSession] =
+    useState<NdiCredentialClaimSession | null>(null);
+  const [ndiClaimError, setNdiClaimError] = useState<string | null>(null);
   const pendingRequests = candidateMock.requests.filter(
     (request) => !handledRequests[request.employer],
   );
@@ -78,6 +106,11 @@ export function CandidateDashboard() {
     queryFn: fetchMyApplications,
     enabled: queriesEnabled,
   });
+  const degreeRequestsQuery = useQuery({
+    queryKey: ["candidate", "degree-requests"],
+    queryFn: fetchMyDegreeRequests,
+    enabled: queriesEnabled,
+  });
   const resumeUpload = useMutation({
     mutationFn: uploadResume,
     onSuccess: async () => {
@@ -94,14 +127,34 @@ export function CandidateDashboard() {
       await queryClient.invalidateQueries({ queryKey: ["candidate", "matched-jobs"] });
     },
   });
+  const createDegreeRequestMutation = useMutation({
+    mutationFn: createDegreeRequest,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["candidate", "degree-requests"],
+      });
+    },
+  });
+  const startNdiClaimMutation = useMutation({
+    mutationFn: startDegreeRequestNdiClaim,
+    onSuccess: (session) => {
+      setNdiClaimError(null);
+      setNdiClaimSession(session);
+    },
+    onError: (error) => setNdiClaimError(getErrorMessage(error)),
+  });
   const resumes = resumesQuery.data ?? [];
   const credentials = credentialsQuery.data ?? [];
   const matchedJobs = matchedJobsQuery.data ?? [];
   const applications = applicationsQuery.data ?? [];
+  const degreeRequests = degreeRequestsQuery.data ?? [];
   const appliedJobIds = new Set(
     applications.map((row) => row.application.jobId),
   );
   const latestResume = resumes[0];
+  const readyDegreeRequests = degreeRequests.filter(
+    (request) => request.status === "approved",
+  );
 
   function handleResumeFile(file: File | null) {
     if (!file) {
@@ -111,35 +164,128 @@ export function CandidateDashboard() {
     resumeUpload.mutate(file);
   }
 
+  function handleStartNdiClaim(requestId: string) {
+    setNdiClaimError(null);
+    startNdiClaimMutation.mutate(requestId);
+  }
+
+  function handleCloseNdiClaimModal() {
+    setNdiClaimSession(null);
+  }
+
+  useEffect(() => {
+    const sessionId = ndiClaimSession?.sessionId;
+
+    if (
+      !sessionId ||
+      ndiClaimSession.status === "accepted" ||
+      ndiClaimSession.status === "failed" ||
+      ndiClaimSession.status === "expired"
+    ) {
+      return;
+    }
+
+    const activeSessionId = sessionId;
+    let isActive = true;
+
+    async function pollClaimSession() {
+      try {
+        const latestSession =
+          await fetchDegreeRequestNdiClaimSession(activeSessionId);
+
+        if (isActive) {
+          setNdiClaimSession(latestSession);
+        }
+      } catch (error) {
+        if (isActive) {
+          setNdiClaimError(getErrorMessage(error));
+        }
+      }
+    }
+
+    const intervalId = window.setInterval(pollClaimSession, 1500);
+    void pollClaimSession();
+
+    return () => {
+      isActive = false;
+      window.clearInterval(intervalId);
+    };
+  }, [ndiClaimSession?.sessionId, ndiClaimSession?.status]);
+
+  const ndiClaimModal = (
+    <NdiClaimModal
+      session={ndiClaimSession}
+      error={ndiClaimError}
+      onClose={handleCloseNdiClaimModal}
+    />
+  );
+
   if (activeSlug === "resume") {
     return (
-      <CandidateResumeSection
-        resumes={resumes}
-        loading={resumesQuery.isLoading}
-        uploading={resumeUpload.isPending}
-        error={uploadError ?? (resumesQuery.error ? getErrorMessage(resumesQuery.error) : null)}
-        onUpload={handleResumeFile}
-      />
+      <>
+        <CandidateResumeSection
+          resumes={resumes}
+          loading={resumesQuery.isLoading}
+          uploading={resumeUpload.isPending}
+          error={uploadError ?? (resumesQuery.error ? getErrorMessage(resumesQuery.error) : null)}
+          onUpload={handleResumeFile}
+        />
+        {ndiClaimModal}
+      </>
     );
   }
 
   if (activeSlug === "my-credentials") {
     return (
-      <CandidateCredentialSection
-        credentials={credentials}
-        loading={credentialsQuery.isLoading}
-        error={credentialsQuery.error ? getErrorMessage(credentialsQuery.error) : null}
-      />
+      <>
+        <CandidateCredentialSection
+          credentials={credentials}
+          loading={credentialsQuery.isLoading}
+          error={credentialsQuery.error ? getErrorMessage(credentialsQuery.error) : null}
+        />
+        {ndiClaimModal}
+      </>
     );
   }
 
   if (activeSlug === "applications") {
     return (
-      <CandidateApplicationsSection
-        applications={applications}
-        loading={applicationsQuery.isLoading}
-        error={applicationsQuery.error ? getErrorMessage(applicationsQuery.error) : null}
-      />
+      <>
+        <CandidateApplicationsSection
+          applications={applications}
+          loading={applicationsQuery.isLoading}
+          error={applicationsQuery.error ? getErrorMessage(applicationsQuery.error) : null}
+        />
+        {ndiClaimModal}
+      </>
+    );
+  }
+
+  if (activeSlug === "degree-requests") {
+    return (
+      <>
+        <CandidateDegreeRequestsSection
+          requests={degreeRequests}
+          loading={degreeRequestsQuery.isLoading}
+          error={
+            degreeRequestsQuery.error
+              ? getErrorMessage(degreeRequestsQuery.error)
+              : null
+          }
+          creating={createDegreeRequestMutation.isPending}
+          createError={
+            createDegreeRequestMutation.error
+              ? getErrorMessage(createDegreeRequestMutation.error)
+              : null
+          }
+          onCreate={(input) => createDegreeRequestMutation.mutate(input)}
+          claimingRequestId={startNdiClaimMutation.variables ?? null}
+          claiming={startNdiClaimMutation.isPending}
+          claimError={ndiClaimError}
+          onStartNdiClaim={handleStartNdiClaim}
+        />
+        {ndiClaimModal}
+      </>
     );
   }
 
@@ -185,6 +331,15 @@ export function CandidateDashboard() {
                   <LockKeyhole className="mr-2 h-4 w-4" aria-hidden="true" />
                   Manage Consent
                 </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    window.location.href = "/candidate?section=degree-requests";
+                  }}
+                >
+                  <GraduationCap className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Request Degree
+                </Button>
               </div>
             </div>
             <div className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
@@ -218,6 +373,57 @@ export function CandidateDashboard() {
           </CardContent>
         </Card>
       </section>
+
+      <DashboardSection
+        eyebrow="Degree request"
+        title="Academic Certificate Ready"
+        description="Approved degree requests are ready for the next NDI issuer integration."
+      >
+        {readyDegreeRequests.length > 0 ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {readyDegreeRequests.slice(0, 2).map((request) => (
+              <Card key={request.id}>
+                <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-4">
+                    <div className="grid h-11 w-11 place-items-center rounded-2xl bg-primary text-white">
+                      <Stamp className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="font-semibold text-slate-950">
+                        {request.targetCredentialTitle}
+                      </p>
+                      <p className="mt-1 text-sm text-slate-500">
+                        {request.programName} approved by{" "}
+                        {request.institutionName ?? "issuer"}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    disabled={startNdiClaimMutation.isPending}
+                    onClick={() => handleStartNdiClaim(request.id)}
+                  >
+                    {startNdiClaimMutation.isPending &&
+                    startNdiClaimMutation.variables === request.id
+                      ? "Starting..."
+                      : "Start NDI Issuing Flow"}
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={GraduationCap}
+            title="No approved degree request"
+            description="Create a degree request and wait for institution approval to begin the Academic Certificate issuing handoff."
+          />
+        )}
+        {ndiClaimError ? (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {ndiClaimError}
+          </p>
+        ) : null}
+      </DashboardSection>
 
       <DashboardSection
         eyebrow="Credential portfolio"
@@ -711,5 +917,588 @@ function CandidateApplicationsSection({
         />
       )}
     </DashboardSection>
+  );
+}
+
+type CandidateDegreeRequestsSectionProps = {
+  requests: DegreeRequest[];
+  loading: boolean;
+  error: string | null;
+  creating: boolean;
+  createError: string | null;
+  onCreate: (input: CreateDegreeRequestInput) => void;
+  claimingRequestId: string | null;
+  claiming: boolean;
+  claimError: string | null;
+  onStartNdiClaim: (requestId: string) => void;
+};
+
+function CandidateDegreeRequestsSection({
+  requests,
+  loading,
+  error,
+  creating,
+  createError,
+  onCreate,
+  claimingRequestId,
+  claiming,
+  claimError,
+  onStartNdiClaim,
+}: CandidateDegreeRequestsSectionProps) {
+  const [form, setForm] = useState<CreateDegreeRequestInput>({
+    requestType: "degree",
+    programName: "Computer Science",
+    sourceInstitution: "",
+    sourceDegreeTitle: "",
+    targetCredentialTitle: "Academic Certificate",
+    gradingCountry: null,
+    gradingScale: null,
+    gradeValue: null,
+    notes: "",
+  });
+
+  const approvedRequests = requests.filter(
+    (request) => request.status === "approved",
+  );
+  const selectedCountry = form.gradingCountry ?? "india";
+  const scaleOptions = gradeScaleOptionsByCountry[selectedCountry];
+  const conversionPreview = useMemo(() => {
+    if (
+      form.requestType !== "degree_conversion" ||
+      !form.gradingCountry ||
+      !form.gradingScale ||
+      !form.gradeValue
+    ) {
+      return null;
+    }
+
+    return convertGradeToPercentagePreview({
+      country: form.gradingCountry,
+      scale: form.gradingScale,
+      value: form.gradeValue,
+    });
+  }, [
+    form.gradeValue,
+    form.gradingCountry,
+    form.gradingScale,
+    form.requestType,
+  ]);
+
+  function updateForm<K extends keyof CreateDegreeRequestInput>(
+    key: K,
+    value: CreateDegreeRequestInput[K],
+  ) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function updateRequestType(requestType: CreateDegreeRequestInput["requestType"]) {
+    setForm((current) => ({
+      ...current,
+      requestType,
+      gradingCountry:
+        requestType === "degree_conversion"
+          ? current.gradingCountry ?? "india"
+          : null,
+      gradingScale:
+        requestType === "degree_conversion"
+          ? current.gradingScale ?? "india_10_point_cgpa"
+          : null,
+      gradeValue: requestType === "degree_conversion" ? current.gradeValue ?? "" : null,
+    }));
+  }
+
+  function updateGradingCountry(
+    gradingCountry: NonNullable<CreateDegreeRequestInput["gradingCountry"]>,
+  ) {
+    setForm((current) => ({
+      ...current,
+      gradingCountry,
+      gradingScale: gradeScaleOptionsByCountry[gradingCountry][0].value,
+    }));
+  }
+
+  return (
+    <div className="grid gap-6">
+      <DashboardSection
+        eyebrow="Degree request"
+        title="Request Degree / Degree Conversion"
+        description="Submit a request to your institution. Approved requests become ready for the NDI Academic Certificate issuing flow."
+      >
+        <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+          <Card>
+            <CardHeader>
+              <CardTitle>New Request</CardTitle>
+              <CardDescription>
+                This creates a pending request for the issuer dashboard.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form
+                className="grid gap-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  onCreate(form);
+                }}
+              >
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Request type
+                  </label>
+                  <select
+                    className="mt-2 flex h-11 w-full rounded-lg border border-input bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                    value={form.requestType}
+                    onChange={(event) =>
+                      updateRequestType(
+                        event.target.value as CreateDegreeRequestInput["requestType"],
+                      )
+                    }
+                  >
+                    <option value="degree">Request Degree</option>
+                    <option value="degree_conversion">
+                      Degree Conversion
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Program name
+                  </label>
+                  <Input
+                    className="mt-2"
+                    value={form.programName}
+                    onChange={(event) =>
+                      updateForm("programName", event.target.value)
+                    }
+                    placeholder="Computer Science"
+                    required
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="text-[13px] font-medium text-slate-600">
+                      Source institution
+                    </label>
+                    <Input
+                      className="mt-2"
+                      value={form.sourceInstitution ?? ""}
+                      onChange={(event) =>
+                        updateForm("sourceInstitution", event.target.value)
+                      }
+                      placeholder="Royal Thimphu College"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[13px] font-medium text-slate-600">
+                      Source degree title
+                    </label>
+                    <Input
+                      className="mt-2"
+                      value={form.sourceDegreeTitle ?? ""}
+                      onChange={(event) =>
+                        updateForm("sourceDegreeTitle", event.target.value)
+                      }
+                      placeholder="Bachelor of Computer Science"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Target credential
+                  </label>
+                  <Input
+                    className="mt-2"
+                    value={form.targetCredentialTitle}
+                    onChange={(event) =>
+                      updateForm("targetCredentialTitle", event.target.value)
+                    }
+                    required
+                  />
+                </div>
+                {form.requestType === "degree_conversion" ? (
+                  <div className="grid gap-4 rounded-2xl border border-primary/15 bg-primary/5 p-4">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-950">
+                        Grade conversion standardization
+                      </p>
+                      <p className="mt-1 text-[13px] leading-5 text-slate-500">
+                        Convert the submitted GPA, CGPA, WAM, or letter grade
+                        into a Bhutan-friendly percentage for issuer review.
+                      </p>
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <div>
+                        <label className="text-[13px] font-medium text-slate-600">
+                          Country
+                        </label>
+                        <select
+                          className="mt-2 flex h-11 w-full rounded-lg border border-input bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                          value={selectedCountry}
+                          onChange={(event) =>
+                            updateGradingCountry(
+                              event.target
+                                .value as NonNullable<
+                                CreateDegreeRequestInput["gradingCountry"]
+                              >,
+                            )
+                          }
+                          required
+                        >
+                          {gradeCountryOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[13px] font-medium text-slate-600">
+                          Grading scale
+                        </label>
+                        <select
+                          className="mt-2 flex h-11 w-full rounded-lg border border-input bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                          value={form.gradingScale ?? scaleOptions[0].value}
+                          onChange={(event) =>
+                            updateForm(
+                              "gradingScale",
+                              event.target
+                                .value as CreateDegreeRequestInput["gradingScale"],
+                            )
+                          }
+                          required
+                        >
+                          {scaleOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[13px] font-medium text-slate-600">
+                          Grade value
+                        </label>
+                        <Input
+                          className="mt-2"
+                          value={form.gradeValue ?? ""}
+                          onChange={(event) =>
+                            updateForm("gradeValue", event.target.value)
+                          }
+                          placeholder={
+                            form.gradingScale === "canada_letter_grade"
+                              ? "A"
+                              : "8.2"
+                          }
+                          required
+                        />
+                      </div>
+                    </div>
+                    {conversionPreview ? (
+                      <div className="rounded-xl border border-emerald-200 bg-white px-4 py-3">
+                        <p className="text-sm font-semibold text-slate-950">
+                          Standardized percentage:{" "}
+                          {conversionPreview.convertedPercentage.toFixed(2)}%
+                        </p>
+                        <p className="mt-1 text-[13px] text-slate-500">
+                          {conversionPreview.conversionFormula}
+                        </p>
+                      </div>
+                    ) : form.gradeValue ? (
+                      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
+                        Enter a valid value for the selected grading scale.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+                <div>
+                  <label className="text-[13px] font-medium text-slate-600">
+                    Notes
+                  </label>
+                  <textarea
+                    className="mt-2 flex min-h-24 w-full rounded-lg border border-input bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                    value={form.notes ?? ""}
+                    onChange={(event) => updateForm("notes", event.target.value)}
+                    placeholder="Add graduation year, conversion reason, or supporting context."
+                  />
+                </div>
+                {createError ? (
+                  <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {createError}
+                  </p>
+                ) : null}
+                <Button type="submit" disabled={creating}>
+                  <Send className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {creating ? "Submitting..." : "Submit Request"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Academic Certificate Issuing State</CardTitle>
+              <CardDescription>
+                Approved requests are ready for the next NDI issuer integration.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              {approvedRequests.length > 0 ? (
+                approvedRequests.map((request) => (
+                  <div
+                    key={request.id}
+                    className="rounded-2xl border border-primary/20 bg-slate-50 p-5"
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="grid h-11 w-11 place-items-center rounded-2xl bg-primary text-white">
+                        <Stamp className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-slate-950">
+                          Ready for Academic Certificate issuance
+                        </p>
+                        <p className="mt-1 text-sm leading-6 text-slate-500">
+                          {request.targetCredentialTitle} for{" "}
+                          {request.programName} has issuer approval. The next
+                          integration step can start the NDI issuing flow from
+                          this state.
+                        </p>
+                        {request.convertedPercentage != null ? (
+                          <p className="mt-2 text-sm font-semibold text-primary">
+                            Standardized percentage:{" "}
+                            {request.convertedPercentage.toFixed(2)}%
+                          </p>
+                        ) : null}
+                        <Button
+                          className="mt-4"
+                          disabled={claiming}
+                          onClick={() => onStartNdiClaim(request.id)}
+                        >
+                          {claiming && claimingRequestId === request.id
+                            ? "Starting..."
+                            : "Start NDI Issuing Flow"}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <EmptyState
+                  icon={GraduationCap}
+                  title="No approved degree requests yet"
+            description="Once an institution approves your request, this panel will show the Academic Certificate issuance handoff."
+                />
+              )}
+              {claimError ? (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {claimError}
+                </p>
+              ) : null}
+            </CardContent>
+          </Card>
+        </div>
+      </DashboardSection>
+
+      <DashboardSection eyebrow="Request history" title="My Degree Requests">
+        {error ? (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </p>
+        ) : loading ? (
+          <p className="text-sm text-slate-500">Loading degree requests...</p>
+        ) : requests.length > 0 ? (
+          <div className="grid gap-3">
+            {requests.map((request) => (
+              <Card key={request.id}>
+                <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-slate-950">
+                        {request.targetCredentialTitle}
+                      </p>
+                      <StatusBadge status={request.status} />
+                    </div>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {request.requestType === "degree"
+                        ? "Degree request"
+                        : "Degree conversion"}{" "}
+                      for {request.programName}
+                    </p>
+                    {request.convertedPercentage != null ? (
+                      <p className="mt-1 text-[13px] text-primary">
+                        {formatGradeCountry(request.gradingCountry) ??
+                          "Foreign"}{" "}
+                        {formatGradeScale(request.gradingScale) ??
+                          "grading scale"}{" "}
+                        {request.gradeValue
+                          ? `(${request.gradeValue})`
+                          : ""}{" "}
+                        converted to {request.convertedPercentage.toFixed(2)}%
+                      </p>
+                    ) : null}
+                    <p className="mt-1 text-[13px] text-slate-500">
+                      Institution: {request.institutionName ?? "Assigned issuer"}
+                    </p>
+                  </div>
+                  <div className="text-sm text-slate-500 lg:text-right">
+                    Requested {new Date(request.requestedAt).toLocaleString()}
+                    {request.reviewedAt ? (
+                      <p className="mt-1">
+                        Reviewed {new Date(request.reviewedAt).toLocaleString()}
+                      </p>
+                    ) : null}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={FileCheck2}
+            title="No degree requests"
+            description="Create a degree or degree conversion request to send it to your institution for approval."
+          />
+        )}
+      </DashboardSection>
+    </div>
+  );
+}
+
+function NdiClaimModal({
+  session,
+  error,
+  onClose,
+}: {
+  session: NdiCredentialClaimSession | null;
+  error: string | null;
+  onClose: () => void;
+}) {
+  const isCredentialOfferReady =
+    session?.status === "credential_offer_created" ||
+    session?.status === "accepted";
+  const qrCodeDataUrl = isCredentialOfferReady
+    ? session?.credInviteQrCodeDataUrl
+    : session?.proofQrCodeDataUrl;
+  const qrPayload = isCredentialOfferReady
+    ? session?.credInviteURL
+    : session?.proofQrPayload;
+  const deepLinkURL = isCredentialOfferReady
+    ? session?.credentialOfferDeepLinkURL
+    : session?.deepLinkURL;
+
+  return (
+    <Modal open={Boolean(session)} title="Claim Academic Certificate" onClose={onClose}>
+      {session ? (
+        <div className="grid gap-5">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
+            {qrCodeDataUrl ? (
+              <Image
+                src={qrCodeDataUrl}
+                alt={
+                  isCredentialOfferReady
+                    ? "Bhutan NDI credential offer QR code"
+                    : "Bhutan NDI holder DID discovery QR code"
+                }
+                width={224}
+                height={224}
+                unoptimized
+                className="mx-auto h-56 w-56 rounded-xl bg-white p-2 shadow-sm"
+              />
+            ) : (
+              <div className="mx-auto grid h-56 w-56 place-items-center rounded-xl bg-white p-2 text-sm text-slate-500 shadow-sm">
+                Preparing QR...
+              </div>
+            )}
+            <p className="mt-4 text-sm font-semibold text-slate-900">
+              {isCredentialOfferReady
+                ? "Accept Academic Certificate"
+                : "Confirm identity to receive credential"}
+            </p>
+            <p className="mt-1 text-[13px] leading-5 text-slate-500">
+              {isCredentialOfferReady
+                ? "Scan this credential offer QR with the Bhutan NDI Demo app and accept the Academic Certificate."
+                : "Scan this proof request first. DrukCred reads only the wallet holder DID, then creates the credential offer."}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <p className="text-sm font-semibold text-slate-900">
+              {isCredentialOfferReady ? "Credential offer" : "Holder DID discovery"}
+            </p>
+            <p className="mt-2 text-sm leading-6 text-slate-500">
+              {isCredentialOfferReady
+                ? "This QR encodes the exact credInviteURL returned by the NDI issue-credential API."
+                : "This QR encodes the proofRequestURL used to discover the holderDID needed by the NDI issuer API."}
+            </p>
+            {deepLinkURL ? (
+              <a
+                href={deepLinkURL}
+                className="mt-4 inline-flex text-sm font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                Open Bhutan NDI Demo app
+              </a>
+            ) : null}
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                {isCredentialOfferReady ? "credInviteURL" : "proofRequestURL"}
+              </p>
+              <p className="mt-1 break-all font-mono text-[12px] leading-5 text-slate-600">
+                {qrPayload ?? "Waiting for NDI response..."}
+              </p>
+            </div>
+            {session.credentialData ? (
+              <div className="mt-4 grid gap-2 rounded-xl border border-primary/15 bg-primary/5 p-3 text-sm">
+                {Object.entries(session.credentialData).map(([key, value]) => (
+                  <div key={key} className="flex justify-between gap-4">
+                    <span className="text-slate-500">{key}</span>
+                    <span className="text-right font-medium text-slate-900">
+                      {String(value)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {!session.natsSubscribed ? (
+              <p className="mt-3 rounded-xl border border-brand-gold/30 bg-brand-gold/10 px-3 py-2 text-[13px] leading-5 text-slate-700">
+                QR creation is real, but this flow needs NDI_NATS_NKEY so wallet events can reach this API.
+              </p>
+            ) : null}
+            {session.error || error ? (
+              <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] leading-5 text-red-700">
+                {session.error ?? error}
+              </p>
+            ) : null}
+            <p className="mt-3 text-[13px] text-slate-500">
+              Expires at{" "}
+              {new Intl.DateTimeFormat("en", {
+                hour: "2-digit",
+                minute: "2-digit",
+              }).format(new Date(session.expiresAt))}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-primary/15 bg-primary/5 px-4 py-3 text-center">
+            <p className="text-sm font-semibold text-primary">
+              {session.status === "holder_did_pending"
+                ? "Waiting for identity confirmation"
+                : session.status === "credential_offer_created"
+                  ? "Credential offer ready"
+                  : session.status === "accepted"
+                    ? "Credential accepted"
+                    : session.status === "failed"
+                      ? "Credential claim failed"
+                      : "Credential claim expired"}
+            </p>
+            <p className="mt-1 text-[13px] leading-5 text-slate-500">
+              {session.status === "holder_did_pending"
+                ? "Approve the first request in the NDI app. This page will automatically switch to the credential offer QR."
+                : session.status === "credential_offer_created"
+                  ? "Scan the credential offer QR and accept it in your Bhutan NDI wallet."
+                  : session.status === "accepted"
+                    ? "The NDI event stream reported acceptance for this credential offer."
+                    : "Close this window and start a new issuing flow if needed."}
+            </p>
+          </div>
+        </div>
+      ) : null}
+    </Modal>
   );
 }

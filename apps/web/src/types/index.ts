@@ -7,12 +7,30 @@ export const consentStatuses = ["pending", "approved", "rejected", "expired", "r
 export const verificationStatuses = ["valid", "revoked", "expired", "not_found"] as const;
 export const applicationStatuses = ["pending", "reviewed", "accepted", "rejected"] as const;
 export const jobStatuses = ["active", "closed"] as const;
+export const degreeRequestStatuses = ["pending", "approved", "rejected"] as const;
+export const degreeRequestTypes = ["degree", "degree_conversion"] as const;
+export const gradeCountries = ["india", "canada", "australia"] as const;
+export const gradeScales = [
+  "india_10_point_cgpa",
+  "india_4_point_gpa",
+  "india_percentage",
+  "canada_4_point_gpa",
+  "canada_letter_grade",
+  "canada_percentage",
+  "australia_7_point_gpa",
+  "australia_wam_percentage",
+  "australia_percentage",
+] as const;
 
 export type CredentialStatus = (typeof credentialStatuses)[number];
 export type ConsentStatus = (typeof consentStatuses)[number];
 export type VerificationStatus = (typeof verificationStatuses)[number];
 export type ApplicationStatus = (typeof applicationStatuses)[number];
 export type JobStatus = (typeof jobStatuses)[number];
+export type DegreeRequestStatus = (typeof degreeRequestStatuses)[number];
+export type DegreeRequestType = (typeof degreeRequestTypes)[number];
+export type GradeCountry = (typeof gradeCountries)[number];
+export type GradeScale = (typeof gradeScales)[number];
 export type UserStatus = "active" | "disabled";
 export type InstitutionStatus = "pending" | "approved" | "rejected";
 export type EmploymentType =
@@ -141,6 +159,70 @@ export type Application = {
 export type ApplicationWithJob = {
   application: Application;
   job: Job;
+};
+
+export type DegreeRequest = {
+  id: string;
+  candidateId: string;
+  candidateName: string | null;
+  candidateNdiId: string | null;
+  institutionId: string;
+  institutionName: string | null;
+  reviewedById: string | null;
+  requestType: DegreeRequestType;
+  programName: string;
+  sourceInstitution: string | null;
+  sourceDegreeTitle: string | null;
+  targetCredentialTitle: string;
+  gradingCountry: GradeCountry | null;
+  gradingScale: GradeScale | null;
+  gradeValue: string | null;
+  convertedPercentage: number | null;
+  conversionFormula: string | null;
+  notes: string | null;
+  status: DegreeRequestStatus;
+  ndiIssuanceState: "ready_for_academic_certificate" | null;
+  requestedAt: string;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type NdiCredentialClaimStatus =
+  | "holder_did_pending"
+  | "credential_offer_created"
+  | "accepted"
+  | "failed"
+  | "expired";
+
+export type NdiAcademicCertificateCredentialData = {
+  "Issuer Name": string;
+  "Student ID": number;
+  "Student Name": string;
+  "Title of Award": string;
+  "College Name": string;
+};
+
+export type NdiCredentialClaimSession = {
+  sessionId: string;
+  degreeRequestId: string;
+  status: NdiCredentialClaimStatus;
+  proofRequestThreadId: string;
+  proofRequestURL: string;
+  proofQrCodeDataUrl: string;
+  proofQrPayload: string;
+  deepLinkURL: string | null;
+  expiresAt: string;
+  natsSubscribed: boolean;
+  holderDID?: string;
+  credInviteURL?: string;
+  credInviteQrCodeDataUrl?: string;
+  credentialOfferDeepLinkURL?: string | null;
+  issueCredThreadId?: string;
+  relationshipDid?: string;
+  revocationId?: string;
+  credentialData?: NdiAcademicCertificateCredentialData;
+  error?: string;
 };
 
 export type ConsentRequest = {

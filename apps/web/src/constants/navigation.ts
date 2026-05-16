@@ -32,6 +32,7 @@ const navDefinitions: Record<Role, NavDefinition> = {
     { label: "Dashboard", slug: "dashboard", icon: Gauge },
     { label: "My Credentials", slug: "my-credentials", icon: BadgeCheck },
     { label: "Resume", slug: "resume", icon: FileText },
+    { label: "Degree Requests", slug: "degree-requests", icon: FileCheck2 },
     { label: "Applications", slug: "applications", icon: BriefcaseBusiness },
     { label: "Employer Requests", slug: "employer-requests", icon: ClipboardCheck },
     { label: "Settings", slug: "settings", icon: Settings }
@@ -40,7 +41,7 @@ const navDefinitions: Record<Role, NavDefinition> = {
     { label: "Dashboard", slug: "dashboard", icon: Gauge },
     { label: "Issue Credential", slug: "issue-credential", icon: FileCheck2 },
     { label: "Credentials", slug: "credentials", icon: BadgeCheck },
-    { label: "Verification Queue", slug: "verification-queue", icon: SearchCheck },
+    { label: "Pending Requests", slug: "pending-requests", icon: SearchCheck },
     { label: "Reports", slug: "reports", icon: ScrollText },
     { label: "Settings", slug: "settings", icon: Settings }
   ],
