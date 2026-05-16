@@ -19,8 +19,8 @@ const createJobSchema = z.object({
   employmentType: z.string().nullable().optional(),
   requiredSkills: skillListSchema,
   preferredSkills: skillListSchema,
-  minGpa: z.coerce.number().min(0).max(5).nullable().optional(),
-  minimumGpa: z.coerce.number().min(0).max(5).nullable().optional(),
+  minGpa: z.coerce.number().min(0).max(100).nullable().optional(),
+  minimumGpa: z.coerce.number().min(0).max(100).nullable().optional(),
 });
 
 const updateJobSchema = createJobSchema
@@ -182,14 +182,17 @@ jobsRouter.patch(
       );
     }
 
+    const { minimumGpa, minGpa, ...jobUpdates } = body;
+    const normalizedMinGpa = minimumGpa ?? minGpa;
+
     const [updatedJob] = await db
       .update(jobs)
       .set({
-        ...body,
+        ...jobUpdates,
         minGpa:
-          body.minGpa === undefined || body.minGpa === null
+          normalizedMinGpa === undefined || normalizedMinGpa === null
             ? undefined
-            : body.minGpa.toFixed(2),
+            : normalizedMinGpa.toFixed(2),
         updatedAt: new Date(),
       })
       .where(eq(jobs.id, job.id))

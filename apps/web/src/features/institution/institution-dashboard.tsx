@@ -38,6 +38,7 @@ import {
   InsightCard,
   MiniBars,
 } from "@/features/dashboard/components/dashboard-section";
+import { DashboardSettingsPage } from "@/features/dashboard/components/settings-page";
 import { useAuthStore } from "@/features/auth/store";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 import { getErrorMessage } from "@/services/api-client";
@@ -153,6 +154,10 @@ export function InstitutionDashboard() {
       chart: recentBars(uniqueCredentialedCandidates.size),
     },
   ];
+
+  if (normalizedActiveSlug === "settings") {
+    return <DashboardSettingsPage />;
+  }
 
   if (normalizedActiveSlug === "issue-credential") {
     return (
@@ -436,8 +441,8 @@ function InstitutionIssueCredential({
     title: "Academic Certificate",
     credentialType: "Academic Certificate",
     courseName: "Computer Science",
-    gpa: "3.72",
-    cgpa: "3.72",
+    gpa: "72.00",
+    cgpa: "72.00",
     grade: "A",
     description:
       "Academic Certificate with Issuer Name, Student ID, Student Name, Title of Award, and College Name.",
@@ -604,11 +609,12 @@ function InstitutionIssueCredential({
                   </div>
                   <div>
                     <label className="text-[13px] font-medium text-slate-600">
-                      GPA
+                      Percentage
                     </label>
                     <Input
                       className="mt-2"
                       value={form.gpa}
+                      placeholder="72.00"
                       onChange={(event) => updateForm("gpa", event.target.value)}
                     />
                   </div>

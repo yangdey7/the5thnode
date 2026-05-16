@@ -293,6 +293,7 @@ export type PublicCredentialVerification = {
 export type MatchedCandidate = {
   candidateId: string;
   anonymousDisplayCode: string;
+  displayName?: string;
   displayCode?: string;
   skills: string[];
   credentialTitles: string[];

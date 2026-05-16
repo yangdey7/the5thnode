@@ -7,8 +7,6 @@ import {
   FileCheck2,
   FileText,
   Gauge,
-  LockKeyhole,
-  ScrollText,
   SearchCheck,
   Settings,
   ShieldCheck,
@@ -56,8 +54,6 @@ const navDefinitions: Record<Role, NavDefinition> = {
     { label: "Dashboard", slug: "dashboard", icon: Gauge },
     { label: "Institutions", slug: "institutions", icon: Building2 },
     { label: "Credentials", slug: "credentials", icon: BadgeCheck },
-    { label: "Logs", slug: "logs", icon: ScrollText },
-    { label: "Security", slug: "security", icon: LockKeyhole },
     { label: "Settings", slug: "settings", icon: Settings }
   ]
 };

@@ -173,6 +173,7 @@ export interface PublicCredentialVerification {
 export interface MatchedCandidate {
   candidateId: string;
   anonymousDisplayCode: string;
+  displayName?: string;
   displayCode?: string;
   skills: string[];
   credentialTitles: string[];

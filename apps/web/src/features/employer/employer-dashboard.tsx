@@ -42,6 +42,7 @@ import {
   InsightCard,
   ProgressBar,
 } from "@/features/dashboard/components/dashboard-section";
+import { DashboardSettingsPage } from "@/features/dashboard/components/settings-page";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 import { getErrorMessage } from "@/services/api-client";
 import {
@@ -56,7 +57,12 @@ import { useToastStore } from "@/store/toast-store";
 import type { ConsentRequest, Job, MatchedCandidate } from "@/types";
 
 function getCandidateDisplayName(candidate: MatchedCandidate) {
-  return candidate.profile?.name ?? candidate.displayCode ?? candidate.anonymousDisplayCode;
+  return (
+    candidate.profile?.name ??
+    candidate.displayName ??
+    candidate.displayCode ??
+    candidate.anonymousDisplayCode
+  );
 }
 
 function buildConsentMessage(candidate: MatchedCandidate, job: Job | null) {
@@ -108,7 +114,7 @@ export function EmployerDashboard() {
     employmentType: "full_time",
     requiredSkills: ["React", "TypeScript", "Next.js"],
     preferredSkills: ["TailwindCSS", "UI Design"],
-    minimumGpa: "3.0",
+    minimumGpa: "60",
   });
   const addToast = useToastStore((state) => state.addToast);
   const jobsQuery = useQuery({
@@ -225,6 +231,10 @@ export function EmployerDashboard() {
     });
   }
 
+  if (activeSlug === "settings") {
+    return <DashboardSettingsPage />;
+  }
+
   if (activeSlug === "job-posts") {
     return (
       <EmployerJobsSection
@@ -297,7 +307,7 @@ export function EmployerDashboard() {
           AI Recruitment Workspace
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-          Secure hiring tools with anonymized candidate discovery, credential
+          Secure hiring tools with candidate discovery, credential
           verification, and candidate-controlled profile access.
         </p>
       </section>
@@ -327,13 +337,13 @@ export function EmployerDashboard() {
       <DashboardSection
         eyebrow="AI recommendations"
         title="Recommended Candidates"
-        description="Identity remains hidden until consent is approved. Employers can evaluate skills and credentials without exposing personal data."
+        description="Candidate names are shown for recruitment review, while NDI ID, email, phone, and resume details remain consent-protected."
       >
         {!selectedJob ? (
           <EmptyState
             icon={BriefcaseBusiness}
             title="No job selected"
-            description="Create a job to generate anonymized candidate matches."
+            description="Create a job to generate candidate matches."
           />
         ) : matchesQuery.isLoading ? (
           <p className="text-sm text-slate-500">Loading candidate matches...</p>
@@ -524,7 +534,7 @@ export function EmployerDashboard() {
                           <p className="text-[13px] text-slate-500">
                             {candidate.hasApprovedConsent
                               ? "Profile shared"
-                              : "Identity protected"}
+                              : "NDI and contact protected"}
                           </p>
                         </TableCell>
                         <TableCell>
@@ -587,7 +597,7 @@ export function EmployerDashboard() {
                 <p className="mt-2 text-sm leading-6 text-slate-500">
                   {modalIsRevealed
                     ? "This candidate has already approved profile access for the hiring workflow."
-                    : "This request asks the candidate to approve profile visibility. Identity and contact details remain hidden until consent is granted."}
+                    : "This request asks the candidate to approve profile visibility. NDI and contact details remain hidden until consent is granted."}
                 </p>
               </div>
             </div>
@@ -777,7 +787,7 @@ function EmployerAcademicVerificationSection({
                         <p className="text-[13px] text-slate-500">
                           {candidate.hasApprovedConsent
                             ? "Profile shared"
-                            : "Identity protected"}
+                            : "NDI and contact protected"}
                         </p>
                       </TableCell>
                       <TableCell>
@@ -862,7 +872,7 @@ function EmployerJobsSection({
     employmentType: "full_time",
     requiredSkills: "TypeScript, React, HTML, CSS",
     preferredSkills: "Next.js, TailwindCSS",
-    minimumGpa: "3.0",
+    minimumGpa: "60",
   });
   const jobMutation = useMutation({
     mutationFn: (input: CreateJobInput) => createJob(input),
@@ -944,11 +954,12 @@ function EmployerJobsSection({
                 </div>
                 <div>
                   <label className="text-[13px] font-medium text-slate-600">
-                    Minimum GPA
+                    Minimum percentage
                   </label>
                   <Input
                     className="mt-2"
                     value={form.minimumGpa}
+                    placeholder="60"
                     onChange={(event) =>
                       updateForm("minimumGpa", event.target.value)
                     }
@@ -1027,7 +1038,7 @@ function EmployerJobsSection({
           <EmptyState
             icon={BriefcaseBusiness}
             title="No jobs yet"
-            description="Create a job to start matching anonymized candidates."
+            description="Create a job to start matching candidates."
           />
         )}
       </DashboardSection>
@@ -1057,8 +1068,8 @@ function EmployerMatchesSection({
   return (
     <DashboardSection
       eyebrow="AI matching"
-      title="Anonymized Candidate Matches"
-      description="Private identity fields remain hidden before consent. Only skills, credentials, and match score are shown."
+      title="Candidate Matches"
+      description="Candidate names are displayed, while NDI ID, contact details, resume details, and full profile data remain consent-protected."
     >
       {!selectedJob ? (
         <EmptyState
@@ -1149,14 +1160,14 @@ function AnonymizedCandidateCard({
             ) : (
               <LockKeyhole className="h-4 w-4 text-primary" aria-hidden="true" />
             )}
-            {hasConsent ? "Consent approved" : "Identity protected before consent"}
+            {hasConsent ? "Consent approved" : "NDI and contact protected"}
           </div>
           <p className="mt-2 text-sm text-slate-500">
             {hasConsent
               ? `${candidate.profile?.email ?? "Email unavailable"} - ${
                   candidate.profile?.phone ?? "phone unavailable"
                 }`
-              : "Name, NDI ID, email, phone, and resume path are hidden."}
+              : "NDI ID, email, phone, and resume path are hidden until consent is approved."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

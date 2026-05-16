@@ -76,7 +76,7 @@ export function convertGradeToPercentagePreview(input: {
       scale: input.scale,
       normalizedValue: letter,
       convertedPercentage,
-      conversionFormula: `Canadian letter grade ${letter} mapped to ${convertedPercentage}%`,
+      conversionFormula: `Canadian letter grade ${letter} mapped to ${convertedPercentage}% Bhutan percentage`,
     };
   }
 
@@ -122,7 +122,7 @@ function convertNumericGrade(scale: GradeScale, value: number) {
         min: 0,
         max: 10,
         percentage: value * 9.5,
-        formula: "Indian 10-point CGPA x 9.5",
+        formula: "Indian 10-point CGPA x 9.5 = Bhutan percentage",
       };
     case "india_4_point_gpa":
     case "canada_4_point_gpa":
@@ -130,14 +130,14 @@ function convertNumericGrade(scale: GradeScale, value: number) {
         min: 0,
         max: 4,
         percentage: (value / 4) * 100,
-        formula: "4-point GPA / 4 x 100",
+        formula: "4-point GPA / 4 x 100 = Bhutan percentage",
       };
     case "australia_7_point_gpa":
       return {
         min: 0,
         max: 7,
         percentage: (value / 7) * 100,
-        formula: "Australian 7-point GPA / 7 x 100",
+        formula: "Australian 7-point GPA / 7 x 100 = Bhutan percentage",
       };
     case "india_percentage":
     case "canada_percentage":
@@ -147,7 +147,7 @@ function convertNumericGrade(scale: GradeScale, value: number) {
         min: 0,
         max: 100,
         percentage: value,
-        formula: "Percentage/WAM used as submitted",
+        formula: "Submitted percentage/WAM used as Bhutan percentage",
       };
     default:
       return null;

@@ -1,14 +1,11 @@
 "use client";
 
 import {
-  AlertTriangle,
   BarChart3,
   Building2,
   CheckCircle2,
   Eye,
   FileCheck2,
-  LockKeyhole,
-  ShieldAlert,
   Users,
   XCircle,
 } from "lucide-react";
@@ -38,22 +35,22 @@ import {
   InsightCard,
   MiniBars,
 } from "@/features/dashboard/components/dashboard-section";
+import { DashboardSettingsPage } from "@/features/dashboard/components/settings-page";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 import { getErrorMessage } from "@/services/api-client";
 import {
   approveAdminInstitution,
   fetchAdminInstitutions,
   fetchAdminUsers,
-  fetchAdminVerificationLogs,
   fetchIssuedCredentials,
   fetchJobs,
   rejectAdminInstitution,
   updateAdminUserStatus,
 } from "@/services/phase2-service";
 import { useToastStore } from "@/store/toast-store";
-import type { Credential, Institution, User, VerificationLog } from "@/types";
+import type { Credential, Institution, User } from "@/types";
 
-const analyticsIcons = [Users, Building2, FileCheck2, ShieldAlert, BarChart3];
+const analyticsIcons = [Users, Building2, FileCheck2, BarChart3];
 
 function countBy<T extends string>(items: T[]) {
   return items.reduce<Record<string, number>>((counts, item) => {
@@ -77,12 +74,6 @@ function formatInstitutionDate(institution: Institution) {
   return new Date(institution.createdAt).toLocaleString();
 }
 
-function formatLogAction(log: VerificationLog) {
-  return log.credentialId
-    ? `Credential verification ${log.result.replace("_", " ")}`
-    : `Hash verification ${log.result.replace("_", " ")}`;
-}
-
 export function AdminDashboard() {
   const activeSlug = useDashboardSection();
   const navItem = getNavItem("admin", activeSlug);
@@ -103,10 +94,6 @@ export function AdminDashboard() {
   const jobsQuery = useQuery({
     queryKey: ["admin", "jobs"],
     queryFn: fetchJobs,
-  });
-  const logsQuery = useQuery({
-    queryKey: ["admin", "verification-logs"],
-    queryFn: fetchAdminVerificationLogs,
   });
   const institutionDecisionMutation = useMutation({
     mutationFn: ({
@@ -163,12 +150,10 @@ export function AdminDashboard() {
   const institutions = institutionsQuery.data ?? [];
   const credentials = credentialsQuery.data ?? [];
   const jobs = jobsQuery.data ?? [];
-  const logs = logsQuery.data ?? [];
   const pendingInstitutions = institutions.filter(
     (institution) => institution.status === "pending",
   );
   const usersByRole = countBy(users.map((user) => user.role));
-  const invalidVerifications = logs.filter((log) => log.result !== "valid");
   const analytics = [
     {
       label: "Users",
@@ -189,12 +174,6 @@ export function AdminDashboard() {
       chart: recentBars(credentials.length),
     },
     {
-      label: "Verification issues",
-      value: String(invalidVerifications.length),
-      detail: "Non-valid checks",
-      chart: recentBars(invalidVerifications.length),
-    },
-    {
       label: "Jobs",
       value: String(jobs.length),
       detail: "Employer postings",
@@ -205,14 +184,16 @@ export function AdminDashboard() {
     usersQuery.isLoading ||
     institutionsQuery.isLoading ||
     credentialsQuery.isLoading ||
-    jobsQuery.isLoading ||
-    logsQuery.isLoading;
+    jobsQuery.isLoading;
   const firstError =
     usersQuery.error ??
     institutionsQuery.error ??
     credentialsQuery.error ??
-    jobsQuery.error ??
-    logsQuery.error;
+    jobsQuery.error;
+
+  if (activeSlug === "settings") {
+    return <DashboardSettingsPage />;
+  }
 
   if (activeSlug === "institutions") {
     return (
@@ -259,7 +240,7 @@ export function AdminDashboard() {
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
           Enterprise administration view backed by live users, institutions,
-          credentials, jobs, and verification logs.
+          credentials, and employer jobs.
         </p>
       </section>
 
@@ -269,7 +250,7 @@ export function AdminDashboard() {
         </p>
       ) : null}
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {analytics.map((metric, index) => (
           <InsightCard
             key={metric.label}
@@ -277,14 +258,14 @@ export function AdminDashboard() {
             value={loading ? "..." : metric.value}
             detail={metric.detail}
             icon={analyticsIcons[index]}
-            tone={index === 3 ? "gold" : "primary"}
+            tone={index === 1 ? "gold" : "primary"}
           >
             <MiniBars values={metric.chart} />
           </InsightCard>
         ))}
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
+      <section className="grid gap-6">
         <DashboardSection
           eyebrow="Institutions"
           title="Approval Queue"
@@ -377,56 +358,6 @@ export function AdminDashboard() {
           </div>
         </DashboardSection>
 
-        <DashboardSection
-          eyebrow="Security"
-          title="Monitoring"
-          description="Risk indicators derived from verification logs and user status."
-        >
-          <Card>
-            <CardContent className="grid gap-4 p-6">
-              {[
-                {
-                  level: invalidVerifications.length > 0 ? "high" : "low",
-                  title: "Verification exceptions",
-                  detail: `${invalidVerifications.length} non-valid verification result${invalidVerifications.length === 1 ? "" : "s"}`,
-                },
-                {
-                  level: pendingInstitutions.length > 0 ? "medium" : "low",
-                  title: "Pending issuers",
-                  detail: `${pendingInstitutions.length} institution review${pendingInstitutions.length === 1 ? "" : "s"} waiting`,
-                },
-                {
-                  level: users.some((user) => user.status === "disabled")
-                    ? "medium"
-                    : "low",
-                  title: "Disabled accounts",
-                  detail: `${users.filter((user) => user.status === "disabled").length} disabled user account${users.filter((user) => user.status === "disabled").length === 1 ? "" : "s"}`,
-                },
-              ].map((alert) => (
-                <div
-                  key={alert.title}
-                  className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-slate-700"
-                >
-                  <div className="flex items-start gap-3">
-                    <AlertTriangle
-                      className="mt-0.5 h-5 w-5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-semibold">{alert.title}</p>
-                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold uppercase">
-                          {alert.level}
-                        </span>
-                      </div>
-                      <p className="mt-2 text-sm leading-6">{alert.detail}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </DashboardSection>
       </section>
 
       <DashboardSection
@@ -555,77 +486,6 @@ export function AdminDashboard() {
         </Card>
       </DashboardSection>
 
-      <DashboardSection
-        eyebrow="Audit"
-        title="Operational Activity"
-        description="Public verification logs recorded by the backend."
-        action={
-          <Button
-            variant="outline"
-            onClick={() =>
-              addToast({
-                tone: "info",
-                title: "Security Export Ready",
-                description: "Verification logs are ready for export.",
-              })
-            }
-          >
-            <LockKeyhole className="mr-2 h-4 w-4" aria-hidden="true" />
-            Security Export
-          </Button>
-        }
-      >
-        <Card>
-          <CardHeader>
-            <CardTitle>Audit Logs</CardTitle>
-            <CardDescription>
-              Verification attempts with result, time, and request metadata.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {logs.length > 0 ? (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Action</TableHead>
-                    <TableHead>Hash</TableHead>
-                    <TableHead>Timestamp</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>IP</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {logs.slice(0, 10).map((log) => (
-                    <TableRow key={log.id}>
-                      <TableCell className="font-medium text-slate-900">
-                        {formatLogAction(log)}
-                      </TableCell>
-                      <TableCell className="max-w-48 truncate font-mono text-[12px] text-slate-500">
-                        {log.hash ?? "Credential ID check"}
-                      </TableCell>
-                      <TableCell>
-                        {new Date(log.createdAt).toLocaleString()}
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={log.result} />
-                      </TableCell>
-                      <TableCell className="font-mono text-[12px] text-slate-500">
-                        {log.ipAddress ?? "Unavailable"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            ) : (
-              <EmptyState
-                icon={LockKeyhole}
-                title="No audit logs yet"
-                description="Credential verification events will appear here when activity is recorded."
-              />
-            )}
-          </CardContent>
-        </Card>
-      </DashboardSection>
     </div>
   );
 }
@@ -782,7 +642,7 @@ function AdminCredentialsSection({
                         {credential.title}
                       </p>
                       <p className="text-[13px] text-slate-500">
-                        GPA {credential.gpa ?? "not provided"} -{" "}
+                        Percentage {credential.gpa ?? "not provided"} -{" "}
                         {credential.credentialType}
                       </p>
                     </TableCell>

@@ -134,7 +134,7 @@ export const credentials = pgTable("credentials", {
   courseName: varchar("course_name", { length: 220 }),
   description: text("description"),
   grade: varchar("grade", { length: 40 }),
-  gpa: numeric("gpa", { precision: 4, scale: 2 }),
+  gpa: numeric("gpa", { precision: 5, scale: 2 }),
   status: credentialStatusEnum("status").notNull().default("active"),
   hash: varchar("hash", { length: 96 }).notNull().unique(),
   hashInput: jsonb("hash_input").$type<Record<string, unknown>>().notNull(),
@@ -210,7 +210,7 @@ export const jobs = pgTable("jobs", {
     .$type<string[]>()
     .notNull()
     .default([]),
-  minGpa: numeric("min_gpa", { precision: 4, scale: 2 }),
+  minGpa: numeric("min_gpa", { precision: 5, scale: 2 }),
   status: jobStatusEnum("status").notNull().default("active"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

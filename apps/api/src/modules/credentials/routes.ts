@@ -29,8 +29,8 @@ const issueCredentialSchema = z.object({
   courseName: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
   grade: z.string().nullable().optional(),
-  gpa: z.coerce.number().min(0).max(5).nullable().optional(),
-  cgpa: z.coerce.number().min(0).max(5).nullable().optional(),
+  gpa: z.coerce.number().min(0).max(100).nullable().optional(),
+  cgpa: z.coerce.number().min(0).max(100).nullable().optional(),
   issuedAt: z.string().datetime().optional(),
   expiresAt: z.string().datetime().nullable().optional(),
 });

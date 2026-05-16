@@ -138,6 +138,7 @@ export async function getMatchesForJob(
     matches.push({
       candidateId: candidate.id,
       anonymousDisplayCode: `CAND-${candidate.id.slice(0, 8).toUpperCase()}`,
+      displayName: candidate.name,
       skills: candidateSkills,
       credentialTitles,
       matchScore,

@@ -27,6 +27,7 @@ import {
   ProgressBar,
   ProgressRing,
 } from "@/features/dashboard/components/dashboard-section";
+import { DashboardSettingsPage } from "@/features/dashboard/components/settings-page";
 import { Button } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -442,6 +443,10 @@ export function CandidateDashboard() {
       onClose={handleCloseNdiClaimModal}
     />
   );
+
+  if (activeSlug === "settings") {
+    return <DashboardSettingsPage />;
+  }
 
   if (activeSlug === "resume") {
     return (
@@ -1235,7 +1240,10 @@ function CandidateCredentialSection({
                 </div>
                 <div className="grid gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
                   <p>Course: {credential.courseName ?? "Not specified"}</p>
-                  <p>GPA: {credential.gpa ?? credential.cgpa ?? "Not provided"}</p>
+                  <p>
+                    Percentage:{" "}
+                    {credential.gpa ?? credential.cgpa ?? "Not provided"}
+                  </p>
                   {credential.schemaName ? (
                     <p>Schema: {credential.schemaName}</p>
                   ) : null}
@@ -1674,8 +1682,9 @@ function CandidateDegreeRequestsSection({
                         Grade conversion standardization
                       </p>
                       <p className="mt-1 text-[13px] leading-5 text-slate-500">
-                        Convert the submitted GPA, CGPA, WAM, or letter grade
-                        into a Bhutan-friendly percentage for issuer review.
+                        Convert the submitted GPA, CGPA, WAM, percentage, or
+                        letter grade into the Bhutan percentage used for issuer
+                        review.
                       </p>
                     </div>
                     <div className="grid gap-4 sm:grid-cols-3">

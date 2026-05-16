@@ -190,7 +190,7 @@ async function seedJobs(employerId: string) {
         "Build polished government-tech dashboards with Next.js, TypeScript, React, and TailwindCSS.",
       requiredSkills: ["TypeScript", "React", "Next.js"],
       preferredSkills: ["TailwindCSS", "Git", "UI Design"],
-      minGpa: "3.00",
+      minGpa: "60.00",
     });
   }
 
@@ -204,7 +204,7 @@ async function seedJobs(employerId: string) {
         "Support reporting and analysis with SQL, PostgreSQL, Excel, and Python data workflows.",
       requiredSkills: ["Data Analysis", "PostgreSQL"],
       preferredSkills: ["Git", "Docker"],
-      minGpa: "2.80",
+      minGpa: "55.00",
     });
   }
 
@@ -213,6 +213,22 @@ async function seedJobs(employerId: string) {
     .from(jobs)
     .where(and(eq(jobs.title, "Frontend Developer"), eq(jobs.employerId, employerId)))
     .limit(1);
+
+  await db
+    .update(jobs)
+    .set({
+      minGpa: "60.00",
+      updatedAt: new Date(),
+    })
+    .where(and(eq(jobs.title, "Frontend Developer"), eq(jobs.employerId, employerId)));
+
+  await db
+    .update(jobs)
+    .set({
+      minGpa: "55.00",
+      updatedAt: new Date(),
+    })
+    .where(and(eq(jobs.title, "Data Analyst Intern"), eq(jobs.employerId, employerId)));
 
   if (frontendJob) {
     const [existingApplication] = await db
@@ -256,7 +272,7 @@ async function seedCredentialRecords(
     courseName: "Computer Science",
     description: `Academic Certificate schema with mandatory fields: ${academicCertificateAttributes.join(", ")}.`,
     grade: "A",
-    gpa: "3.72",
+    gpa: "72.00",
     issuedAt: new Date("2026-05-15T00:00:00.000Z"),
     legacyTitles: ["Bachelor of Computer Science"],
   });
@@ -270,7 +286,7 @@ async function seedCredentialRecords(
     courseName: "Frontend Developer",
     description: `Employment Record schema with mandatory fields: ${employmentRecordAttributes.join(", ")}.`,
     grade: "P2",
-    gpa: "4.00",
+    gpa: "90.00",
     issuedAt: new Date("2026-05-16T00:00:00.000Z"),
   });
 }
