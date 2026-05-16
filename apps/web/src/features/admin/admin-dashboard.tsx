@@ -41,6 +41,7 @@ import {
 import { adminMock } from "@/features/dashboard/data/day2-mock-data";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 import { cn } from "@/lib/utils";
+import { useToastStore } from "@/store/toast-store";
 
 const analyticsIcons = [Users, Building2, FileCheck2, ShieldAlert, BarChart3];
 
@@ -56,6 +57,19 @@ export function AdminDashboard() {
   const [decisions, setDecisions] = useState<
     Record<string, "approved" | "rejected">
   >({});
+  const addToast = useToastStore((state) => state.addToast);
+
+  function decideInstitution(name: string, decision: "approved" | "rejected") {
+    setDecisions((prev) => ({
+      ...prev,
+      [name]: decision,
+    }));
+    addToast({
+      tone: decision === "approved" ? "success" : "info",
+      title: decision === "approved" ? "Institution Approved" : "Institution Rejected",
+      description: `${name} has been marked ${decision} in the demo queue.`,
+    });
+  }
 
   return (
     <div className="grid gap-6">
@@ -153,12 +167,7 @@ export function AdminDashboard() {
                         </Button>
                         <Button
                           size="sm"
-                          onClick={() =>
-                            setDecisions((prev) => ({
-                              ...prev,
-                              [institution.name]: "approved",
-                            }))
-                          }
+                          onClick={() => decideInstitution(institution.name, "approved")}
                         >
                           <CheckCircle2
                             className="mr-2 h-4 w-4"
@@ -169,12 +178,7 @@ export function AdminDashboard() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() =>
-                            setDecisions((prev) => ({
-                              ...prev,
-                              [institution.name]: "rejected",
-                            }))
-                          }
+                          onClick={() => decideInstitution(institution.name, "rejected")}
                         >
                           <XCircle
                             className="mr-2 h-4 w-4"
@@ -242,7 +246,16 @@ export function AdminDashboard() {
                   Mock operational activity feed with IP placeholders.
                 </CardDescription>
               </div>
-              <Button variant="outline">
+              <Button
+                variant="outline"
+                onClick={() =>
+                  addToast({
+                    tone: "info",
+                    title: "Security Export Ready",
+                    description: "Audit logs are prepared for a secure export in the demo flow.",
+                  })
+                }
+              >
                 <LockKeyhole className="mr-2 h-4 w-4" aria-hidden="true" />
                 Security Export
               </Button>

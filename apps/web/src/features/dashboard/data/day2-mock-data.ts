@@ -144,6 +144,9 @@ export const employerMock = {
     {
       code: "CAND-8F21",
       revealed: false,
+      name: "Pema Choden",
+      email: "pema.choden@example.bt",
+      phone: "+975 17 234 890",
       match: 96,
       skills: ["React", "Next.js", "TypeScript", "UI Design"],
       experience: "2-3 years",
@@ -154,6 +157,8 @@ export const employerMock = {
       code: "CAND-42A9",
       revealed: true,
       name: "Dorji Sonam",
+      email: "dorji.sonam@example.bt",
+      phone: "+975 17 123 456",
       match: 91,
       skills: ["PostgreSQL", "Dashboards", "Data Analysis"],
       experience: "Graduate",
@@ -163,6 +168,9 @@ export const employerMock = {
     {
       code: "CAND-65D2",
       revealed: false,
+      name: "Karma Wangmo",
+      email: "karma.wangmo@example.bt",
+      phone: "+975 17 654 321",
       match: 84,
       skills: ["Docker", "Express.js", "Git"],
       experience: "1-2 years",

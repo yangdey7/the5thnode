@@ -41,6 +41,7 @@ import {
 } from "@/features/dashboard/components/dashboard-section";
 import { institutionMock } from "@/features/dashboard/data/day2-mock-data";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
+import { useToastStore } from "@/store/toast-store";
 
 const issuanceSteps = [
   "Candidate Search",
@@ -64,6 +65,7 @@ export function InstitutionDashboard() {
     useState<(typeof candidateFilters)[number]>("All");
   const [tableLoading, setTableLoading] = useState(false);
   const [issued, setIssued] = useState(false);
+  const addToast = useToastStore((state) => state.addToast);
 
   const filteredCandidates = useMemo(
     () =>
@@ -278,7 +280,16 @@ export function InstitutionDashboard() {
                       Continue
                     </Button>
                   ) : (
-                    <Button onClick={() => setIssued(true)}>
+                    <Button
+                      onClick={() => {
+                        setIssued(true);
+                        addToast({
+                          tone: "success",
+                          title: "Credential Issued Successfully",
+                          description: "A mock credential hash and QR verification record were generated.",
+                        });
+                      }}
+                    >
                       <Stamp className="mr-2 h-4 w-4" aria-hidden="true" />
                       Issue Credential
                     </Button>
@@ -423,7 +434,16 @@ export function InstitutionDashboard() {
         title="Credential Trends"
         description="Analytics placeholders for issuance growth, revocations, and verification activity."
         action={
-          <Button variant="outline">
+          <Button
+            variant="outline"
+            onClick={() =>
+              addToast({
+                tone: "info",
+                title: "Report Export Queued",
+                description: "The mock analytics export is ready for backend wiring.",
+              })
+            }
+          >
             <Download className="mr-2 h-4 w-4" aria-hidden="true" />
             Export Report
           </Button>
