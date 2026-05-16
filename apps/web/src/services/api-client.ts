@@ -1,8 +1,5 @@
-const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
-
-export const API_BASE_URL = configuredApiBaseUrl
-  ? configuredApiBaseUrl.replace(/\/$/, "")
-  : "http://localhost:4000/api";
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:4000/api";
 
 type ApiRequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
@@ -19,37 +16,6 @@ export class ApiRequestError extends Error {
     this.status = status;
     this.code = code;
   }
-}
-
-function readErrorPayload(payload: unknown, status: number) {
-  if (!payload || typeof payload !== "object") {
-    return {
-      message: `Request failed with status ${status}`,
-      code: undefined
-    };
-  }
-
-  if ("error" in payload) {
-    const error = (payload as { error?: unknown }).error;
-
-    if (error && typeof error === "object") {
-      return {
-        message:
-          "message" in error
-            ? String((error as { message?: unknown }).message)
-            : `Request failed with status ${status}`,
-        code:
-          "code" in error
-            ? String((error as { code?: unknown }).code)
-            : undefined
-      };
-    }
-  }
-
-  return {
-    message: "message" in payload ? String((payload as { message?: unknown }).message) : `Request failed with status ${status}`,
-    code: "code" in payload ? String((payload as { code?: unknown }).code) : undefined
-  };
 }
 
 export async function apiRequest<TResponse>(path: string, options: ApiRequestOptions = {}) {
@@ -74,7 +40,12 @@ export async function apiRequest<TResponse>(path: string, options: ApiRequestOpt
   const payload = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const { message, code } = readErrorPayload(payload, response.status);
+    const message =
+      payload && typeof payload === "object" && "message" in payload
+        ? String(payload.message)
+        : "Request failed";
+    const code =
+      payload && typeof payload === "object" && "code" in payload ? String(payload.code) : undefined;
 
     throw new ApiRequestError(message, response.status, code);
   }

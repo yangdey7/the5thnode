@@ -63,32 +63,6 @@ jobsRouter.get(
 );
 
 jobsRouter.get(
-  "/mine",
-  authenticate,
-  authorize("employer", "admin"),
-  asyncHandler(async (req, res) => {
-    const user = requireUser(req);
-
-    if (user.role === "admin") {
-      const allJobs = await db
-        .select()
-        .from(jobs)
-        .orderBy(desc(jobs.createdAt));
-      res.json({ jobs: allJobs });
-      return;
-    }
-
-    const employerJobs = await db
-      .select()
-      .from(jobs)
-      .where(eq(jobs.employerId, user.id))
-      .orderBy(desc(jobs.createdAt));
-
-    res.json({ jobs: employerJobs });
-  }),
-);
-
-jobsRouter.get(
   "/:id",
   authenticate,
   asyncHandler(async (req, res) => {
