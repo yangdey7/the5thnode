@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Router } from "express";
 import QRCode from "qrcode";
@@ -10,12 +9,12 @@ import { db } from "../../db";
 import { institutions, users } from "../../db/schema";
 import { authenticate, signToken } from "../../middleware/auth";
 import { ApiError, asyncHandler } from "../../middleware/error";
-import { env } from "../../config/env";
 import {
   createNdiLoginProofRequest,
+  isNdiNatsConfigured,
   isNdiVerifierConfigured,
-  isNdiWebhookConfigured,
-  subscribeNdiWebhook,
+  unwatchNdiProofThread,
+  watchNdiProofThread,
 } from "../../services/ndi.service";
 
 export const authRouter = Router();
@@ -39,7 +38,7 @@ type AuthSessionPayload = {
 
 type NdiSession = {
   id: string;
-  mode: "ndi" | "mock";
+  mode: "ndi";
   role: Role;
   proofRequestThreadId: string;
   proofRequestURL: string;
@@ -47,7 +46,7 @@ type NdiSession = {
   qrPayload: string;
   qrCodeDataUrl: string;
   expiresAt: Date;
-  webhookSubscribed: boolean;
+  natsSubscribed: boolean;
   demoUser?: {
     ndiId: string;
     name: string;
@@ -77,6 +76,7 @@ function removeExpiredNdiSessions() {
 
   for (const [sessionId, session] of ndiSessions) {
     if (session.expiresAt.getTime() <= now && !session.auth) {
+      unwatchNdiProofThread(session.proofRequestThreadId);
       ndiSessions.delete(sessionId);
     }
   }
@@ -88,14 +88,20 @@ function serializeNdiSession(session: NdiSession) {
   return {
     sessionId: session.id,
     mode: session.mode,
-    status: session.auth ? "approved" : expired ? "expired" : "pending",
+    status: session.auth
+      ? "approved"
+      : session.error
+        ? "failed"
+        : expired
+          ? "expired"
+          : "pending",
     proofRequestThreadId: session.proofRequestThreadId,
     proofRequestURL: session.proofRequestURL,
     deepLinkURL: session.deepLinkURL,
     qrPayload: session.qrPayload,
     qrCodeDataUrl: session.qrCodeDataUrl,
     expiresAt: session.expiresAt.toISOString(),
-    webhookSubscribed: session.webhookSubscribed,
+    natsSubscribed: session.natsSubscribed,
     demoUser: session.demoUser,
     holderDid: session.holderDid,
     error: session.error,
@@ -195,7 +201,7 @@ function pickRevealedAttribute(
   return typeof attrValue === "string" ? attrValue : null;
 }
 
-function getWebhookThreadId(payload: unknown) {
+function getNdiThreadId(payload: unknown) {
   if (!payload || typeof payload !== "object") {
     return null;
   }
@@ -217,7 +223,7 @@ async function finalizeNdiProof(payload: unknown) {
     return false;
   }
 
-  const threadId = getWebhookThreadId(payload);
+  const threadId = getNdiThreadId(payload);
 
   if (!threadId) {
     return false;
@@ -249,7 +255,10 @@ async function finalizeNdiProof(payload: unknown) {
   }
 
   if (proof.verification_result !== "ProofValidated") {
-    session.error = "Bhutan NDI proof was not validated";
+    session.error = `Bhutan NDI proof was not validated${
+      proof.verification_result ? `: ${proof.verification_result}` : ""
+    }`;
+    unwatchNdiProofThread(threadId);
     return true;
   }
 
@@ -259,6 +268,7 @@ async function finalizeNdiProof(payload: unknown) {
 
   if (!fullName || !idNumber) {
     session.error = "Bhutan NDI proof did not include Full Name and ID Number";
+    unwatchNdiProofThread(threadId);
     return true;
   }
 
@@ -270,6 +280,7 @@ async function finalizeNdiProof(payload: unknown) {
     email: null,
     phone: null,
   });
+  unwatchNdiProofThread(threadId);
 
   return true;
 }
@@ -296,52 +307,16 @@ authRouter.post(
 
     const expiresAt = new Date(Date.now() + ndiSessionTtlMs);
 
-    if (isNdiVerifierConfigured()) {
-      const proofRequest = await createNdiLoginProofRequest();
-      const qrCodeDataUrl = await QRCode.toDataURL(proofRequest.proofRequestURL, {
-        margin: 1,
-        width: 256,
-        color: {
-          dark: "#1E3A8A",
-          light: "#FFFFFF",
-        },
-      });
-      const webhookSubscribed = await subscribeNdiWebhook(
-        proofRequest.proofRequestThreadId,
+    if (!isNdiVerifierConfigured()) {
+      throw new ApiError(
+        503,
+        "Bhutan NDI verifier config is incomplete. Set NDI_CLIENT_ID, NDI_CLIENT_SECRET, and NDI_LOGIN_SCHEMA_ID or NDI_LOGIN_SCHEMA_NAME before generating a scannable NDI QR.",
+        "ndi_config_incomplete",
       );
-      const session: NdiSession = {
-        id: proofRequest.proofRequestThreadId,
-        mode: "ndi",
-        role: body.role,
-        proofRequestThreadId: proofRequest.proofRequestThreadId,
-        proofRequestURL: proofRequest.proofRequestURL,
-        deepLinkURL: proofRequest.deepLinkURL ?? null,
-        qrPayload: proofRequest.proofRequestURL,
-        qrCodeDataUrl,
-        expiresAt,
-        webhookSubscribed,
-        demoUser: {
-          ndiId: demoUser.ndiId,
-          name: demoUser.name,
-          role: demoUser.role,
-        },
-      };
-
-      ndiSessions.set(session.id, session);
-
-      res.status(201).json(serializeNdiSession(session));
-      return;
     }
 
-    const sessionId = randomUUID();
-    const qrPayload = JSON.stringify({
-      type: "drukcred-local-demo-ndi-login",
-      sessionId,
-      role: body.role,
-      callback: `/api/auth/ndi/sessions/${sessionId}/verify`,
-      expiresAt: expiresAt.toISOString(),
-    });
-    const qrCodeDataUrl = await QRCode.toDataURL(qrPayload, {
+    const proofRequest = await createNdiLoginProofRequest();
+    const qrCodeDataUrl = await QRCode.toDataURL(proofRequest.proofRequestURL, {
       margin: 1,
       width: 256,
       color: {
@@ -350,16 +325,16 @@ authRouter.post(
       },
     });
     const session: NdiSession = {
-      id: sessionId,
-      mode: "mock",
+      id: proofRequest.proofRequestThreadId,
+      mode: "ndi",
       role: body.role,
-      proofRequestThreadId: sessionId,
-      proofRequestURL: qrPayload,
-      deepLinkURL: null,
-      qrPayload,
+      proofRequestThreadId: proofRequest.proofRequestThreadId,
+      proofRequestURL: proofRequest.proofRequestURL,
+      deepLinkURL: proofRequest.deepLinkURL ?? null,
+      qrPayload: proofRequest.proofRequestURL,
       qrCodeDataUrl,
       expiresAt,
-      webhookSubscribed: false,
+      natsSubscribed: false,
       demoUser: {
         ndiId: demoUser.ndiId,
         name: demoUser.name,
@@ -368,6 +343,18 @@ authRouter.post(
     };
 
     ndiSessions.set(session.id, session);
+
+    try {
+      session.natsSubscribed = await watchNdiProofThread(
+        proofRequest.proofRequestThreadId,
+        finalizeNdiProof,
+      );
+    } catch (error) {
+      session.error =
+        error instanceof Error
+          ? error.message
+          : "Unable to subscribe to Bhutan NDI NATS";
+    }
 
     res.status(201).json(serializeNdiSession(session));
   }),
@@ -412,60 +399,13 @@ authRouter.post(
       return;
     }
 
-    if (session.mode === "ndi") {
-      throw new ApiError(
-        409,
-        isNdiWebhookConfigured()
-          ? "Waiting for Bhutan NDI wallet approval"
-          : "NDI proof request created, but webhook delivery is not configured. Set NDI_WEBHOOK_PUBLIC_URL and NDI_WEBHOOK_CLIENT_SECRET to complete real wallet login.",
-        "ndi_session_pending",
-      );
-    }
-
-    session.auth = await upsertAuthenticatedUser({
-      ndiId: session.demoUser?.ndiId ?? "NDI-DEMO-001",
-      name: session.demoUser?.name ?? "Demo NDI User",
-      role: session.role,
-      email: null,
-      phone: null,
-    });
-
-    res.json(session.auth);
-  }),
-);
-
-authRouter.post("/ndi/webhook/oauth/token", (req, res) => {
-  const { client_id: clientId, client_secret: clientSecret } = req.body ?? {};
-
-  if (
-    clientId !== env.NDI_WEBHOOK_CLIENT_ID ||
-    !env.NDI_WEBHOOK_CLIENT_SECRET ||
-    clientSecret !== env.NDI_WEBHOOK_CLIENT_SECRET
-  ) {
-    res.status(401).json({ error: "invalid_client" });
-    return;
-  }
-
-  res.json({
-    access_token: env.NDI_WEBHOOK_CLIENT_SECRET,
-    expires_in: 3600,
-    token_type: "Bearer",
-  });
-});
-
-authRouter.post(
-  "/ndi/webhook",
-  asyncHandler(async (req, res) => {
-    if (
-      env.NDI_WEBHOOK_CLIENT_SECRET &&
-      req.headers.authorization !== `Bearer ${env.NDI_WEBHOOK_CLIENT_SECRET}`
-    ) {
-      throw new ApiError(401, "Invalid webhook token", "invalid_webhook_token");
-    }
-
-    const routed = await finalizeNdiProof(req.body);
-
-    res.json({ ok: true, routed });
+    throw new ApiError(
+      409,
+      isNdiNatsConfigured()
+        ? "Waiting for Bhutan NDI wallet approval"
+        : "NDI proof request created, but NATS delivery is not configured. Set NDI_NATS_URL and NDI_NATS_NKEY to complete real wallet login.",
+      "ndi_session_pending",
+    );
   }),
 );
 
