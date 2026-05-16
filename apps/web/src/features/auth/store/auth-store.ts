@@ -3,11 +3,20 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import { demoUsers } from "@/constants/roles";
-import { roles, type Role, type User } from "@/types";
+import { roles, type AuthResponse, type Role, type User } from "@/types";
 
 function isRole(value: unknown): value is Role {
   return typeof value === "string" && roles.includes(value as Role);
+}
+
+function isStoredUser(value: unknown): value is User {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const user = value as Partial<User>;
+
+  return Boolean(user.id && user.ndiId && user.status && isRole(user.role));
 }
 
 type AuthState = {
@@ -15,7 +24,7 @@ type AuthState = {
   selectedRole: Role | null;
   token: string | null;
   user: User | null;
-  loginWithRole: (role: Role) => User;
+  setSession: (session: AuthResponse) => User;
   logout: () => void;
   setHydrated: () => void;
 };
@@ -27,16 +36,14 @@ export const useAuthStore = create<AuthState>()(
       selectedRole: null,
       token: null,
       user: null,
-      loginWithRole: (role) => {
-        const user = demoUsers[role];
-
+      setSession: (session) => {
         set({
-          selectedRole: role,
-          token: `mock-bhutan-ndi-${role}-${Date.now()}`,
-          user
+          selectedRole: session.user.role,
+          token: session.token,
+          user: session.user
         });
 
-        return user;
+        return session.user;
       },
       logout: () => set({ selectedRole: null, token: null, user: null }),
       setHydrated: () => set({ isHydrated: true })
@@ -50,7 +57,7 @@ export const useAuthStore = create<AuthState>()(
         user: state.user
       }),
       onRehydrateStorage: () => (state) => {
-        if (state?.user && !isRole(state.user.role)) {
+        if (state?.user && (!isStoredUser(state.user) || !state.token)) {
           state.logout();
         }
 
