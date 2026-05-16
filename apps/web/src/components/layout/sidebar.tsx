@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Settings, X } from "lucide-react";
+import { LogOut, X } from "lucide-react";
 import Link from "next/link";
 
 import { BrandLogo } from "@/components/shared/brand-logo";
@@ -91,20 +91,11 @@ export function Sidebar({ role, activeSlug, open, onClose }: SidebarProps) {
               <p className="truncate text-[12px] text-white/60">{user?.organization}</p>
             </div>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-3">
             <Button
               type="button"
               variant="ghost"
-              className="justify-center text-white hover:bg-white/10 hover:text-white"
-              aria-label="Open settings"
-            >
-              <Settings className="mr-2 h-4 w-4" aria-hidden="true" />
-              Settings
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="justify-center text-white hover:bg-white/10 hover:text-white"
+              className="w-full justify-center text-white hover:bg-white/10 hover:text-white"
               aria-label="Sign out"
               onClick={logout}
             >

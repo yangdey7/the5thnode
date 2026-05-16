@@ -2,7 +2,6 @@
 
 import { Menu, Search } from "lucide-react";
 
-import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { NotificationDropdown, NotificationTrigger } from "@/components/layout/notification-dropdown";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -28,8 +27,7 @@ export function Topbar({ role, user, title, onMenuClick }: TopbarProps) {
             <Menu className="h-4 w-4" aria-hidden="true" />
           </Button>
           <div className="min-w-0">
-            <Breadcrumbs roleLabel={roleLabels[role]} current={title} />
-            <h1 className="mt-1 truncate text-[28px] font-semibold tracking-normal text-slate-950 sm:text-4xl">{title}</h1>
+            <h1 className="truncate text-[28px] font-semibold tracking-normal text-slate-950 sm:text-4xl">{title}</h1>
           </div>
         </div>
 
