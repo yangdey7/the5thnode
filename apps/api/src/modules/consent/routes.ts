@@ -84,6 +84,7 @@ consentRouter.post(
           eq(consentRequests.employerId, employer.id),
           eq(consentRequests.candidateId, candidate.id),
           eq(consentRequests.jobId, job.id),
+          eq(consentRequests.requestType, body.requestType),
           eq(consentRequests.status, "pending"),
         ),
       )

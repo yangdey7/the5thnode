@@ -65,6 +65,27 @@ function buildConsentMessage(candidate: MatchedCandidate, job: Job | null) {
   return `Requesting profile access for ${getCandidateDisplayName(candidate)} after strong AI match and verified credential fit for ${jobTitle}.`;
 }
 
+function getAcademicCredentialTitles(candidate: MatchedCandidate) {
+  return uniqueStrings(candidate.credentialTitles).filter((title) =>
+    /academic|certificate|degree|bachelor|college/i.test(title),
+  );
+}
+
+function buildAcademicVerificationMessage(
+  candidate: MatchedCandidate,
+  job: Job | null,
+) {
+  const candidateName = getCandidateDisplayName(candidate);
+  const ndiContext = candidate.profile?.ndiId
+    ? `NDI ID ${candidate.profile.ndiId}`
+    : "the candidate's NDI ID after consent";
+  const emailContext = candidate.profile?.email
+    ? `email ${candidate.profile.email}`
+    : "the consent-approved email channel";
+
+  return `Requesting Academic Certificate verification for ${candidateName} using ${ndiContext} via ${emailContext} for ${job?.title ?? "the selected role"}.`;
+}
+
 function uniqueStrings(values: string[]) {
   return Array.from(new Set(values));
 }
@@ -144,8 +165,14 @@ export function EmployerDashboard() {
       });
       addToast({
         tone: "success",
-        title: "Access Request Sent",
-        description: "The candidate will receive a consent request notification.",
+        title:
+          request.requestType === "academic_certificate_verification"
+            ? "Verification Request Sent"
+            : "Access Request Sent",
+        description:
+          request.requestType === "academic_certificate_verification"
+            ? "The candidate will receive the Academic Certificate verification request."
+            : "The candidate will receive a consent request notification.",
       });
       setSelectedCandidate(null);
     },
@@ -177,6 +204,24 @@ export function EmployerDashboard() {
       candidateId: candidate.candidateId,
       jobId: selectedJob.id,
       message,
+    });
+  }
+
+  function sendAcademicVerificationRequest(candidate: MatchedCandidate) {
+    if (!selectedJob) {
+      addToast({
+        tone: "error",
+        title: "Select a Job",
+        description: "Create or select a job before requesting verification.",
+      });
+      return;
+    }
+
+    consentRequestMutation.mutate({
+      candidateId: candidate.candidateId,
+      jobId: selectedJob.id,
+      requestType: "academic_certificate_verification",
+      message: buildAcademicVerificationMessage(candidate, selectedJob),
     });
   }
 
@@ -221,6 +266,23 @@ export function EmployerDashboard() {
             ? getErrorMessage(consentRequestsQuery.error)
             : null
         }
+      />
+    );
+  }
+
+  if (activeSlug === "verification") {
+    return (
+      <EmployerAcademicVerificationSection
+        job={selectedJob}
+        matches={matches}
+        loading={matchesQuery.isLoading}
+        error={matchesQuery.error ? getErrorMessage(matchesQuery.error) : null}
+        requestingCandidateId={
+          consentRequestMutation.isPending
+            ? consentRequestMutation.variables?.candidateId
+            : null
+        }
+        onRequestVerification={sendAcademicVerificationRequest}
       />
     );
   }
@@ -635,6 +697,140 @@ function EmployerConsentRequestsSection({
           icon={LockKeyhole}
           title="No access requests"
           description="Candidate profile access requests will appear here after they are sent."
+        />
+      )}
+    </DashboardSection>
+  );
+}
+
+function EmployerAcademicVerificationSection({
+  job,
+  matches,
+  loading,
+  error,
+  requestingCandidateId,
+  onRequestVerification,
+}: {
+  job: Job | null;
+  matches: MatchedCandidate[];
+  loading: boolean;
+  error: string | null;
+  requestingCandidateId: string | null | undefined;
+  onRequestVerification: (candidate: MatchedCandidate) => void;
+}) {
+  const verificationCandidates = matches
+    .slice(0, 10)
+    .map((candidate) => ({
+      candidate,
+      academicTitles: getAcademicCredentialTitles(candidate),
+    }))
+    .filter((entry) => entry.academicTitles.length > 0);
+
+  return (
+    <DashboardSection
+      eyebrow="Academic verification"
+      title="Academic Certificate Verification"
+      description="Request certificate verification from the top recommended candidates using the candidate NDI identity and approved email channel."
+    >
+      {!job ? (
+        <EmptyState
+          icon={BriefcaseBusiness}
+          title="No job selected"
+          description="Create or select a job before requesting Academic Certificate verification."
+        />
+      ) : error ? (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      ) : loading ? (
+        <p className="text-sm text-slate-500">Loading verification candidates...</p>
+      ) : verificationCandidates.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{job.title}</CardTitle>
+            <CardDescription>
+              Candidates are extracted from the AI recommendation list for this job.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Candidate</TableHead>
+                  <TableHead>Academic certificate</TableHead>
+                  <TableHead>NDI and email route</TableHead>
+                  <TableHead>Trust score</TableHead>
+                  <TableHead>Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {verificationCandidates.map(({ candidate, academicTitles }) => {
+                  const isRequesting =
+                    requestingCandidateId === candidate.candidateId;
+
+                  return (
+                    <TableRow key={candidate.candidateId}>
+                      <TableCell>
+                        <p className="font-medium text-slate-900">
+                          {getCandidateDisplayName(candidate)}
+                        </p>
+                        <p className="text-[13px] text-slate-500">
+                          {candidate.hasApprovedConsent
+                            ? "Profile shared"
+                            : "Identity protected"}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <div className="grid gap-1">
+                          {academicTitles.map((title) => (
+                            <span key={title} className="text-sm text-slate-700">
+                              {title}
+                            </span>
+                          ))}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <p className="text-sm text-slate-700">
+                          {candidate.profile?.ndiId ?? "NDI hidden until consent"}
+                        </p>
+                        <p className="text-[13px] text-slate-500">
+                          {candidate.profile?.email ??
+                            "Email request routed through consent"}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        <div className="grid gap-2">
+                          <StatusBadge status={candidate.verificationStatus} />
+                          <ProgressBar
+                            label={`${candidate.matchScore}% match`}
+                            value={candidate.matchScore}
+                          />
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          size="sm"
+                          disabled={isRequesting}
+                          onClick={() => onRequestVerification(candidate)}
+                        >
+                          <Send className="mr-2 h-4 w-4" aria-hidden="true" />
+                          {isRequesting
+                            ? "Requesting..."
+                            : "Request Verification"}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      ) : (
+        <EmptyState
+          icon={ShieldCheck}
+          title="No academic certificates found"
+          description="Top recommended candidates with Academic Certificate credentials will appear here."
         />
       )}
     </DashboardSection>

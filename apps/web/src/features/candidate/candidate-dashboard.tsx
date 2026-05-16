@@ -107,12 +107,23 @@ function getConsentEmployerName(request: ConsentRequest) {
 }
 
 function getConsentRequestedFields(request: ConsentRequest) {
+  if (request.requestType === "academic_certificate_verification") {
+    return "Academic Certificate verification through NDI identity and the approved email channel.";
+  }
+
   const jobContext = request.jobTitle ? ` for ${request.jobTitle}` : "";
 
   return `Profile, resume summary, contact details, and credential portfolio${jobContext}.`;
 }
 
 function getConsentReason(request: ConsentRequest) {
+  if (request.requestType === "academic_certificate_verification") {
+    return (
+      request.message ??
+      "The employer requested Academic Certificate verification for a shortlisted role."
+    );
+  }
+
   return (
     request.message ??
     "The employer requested access after reviewing anonymized matching signals."
@@ -495,6 +506,36 @@ export function CandidateDashboard() {
           claiming={startNdiClaimMutation.isPending}
           claimError={ndiClaimError}
           onStartNdiClaim={handleStartNdiClaim}
+        />
+        {ndiClaimModal}
+      </>
+    );
+  }
+
+  if (activeSlug === "employer-requests") {
+    return (
+      <>
+        <CandidateEmployerRequestsSection
+          pendingRequests={pendingRequests}
+          completedRequests={completedRequests}
+          loading={consentRequestsQuery.isLoading}
+          error={
+            consentRequestsQuery.error
+              ? getErrorMessage(consentRequestsQuery.error)
+              : null
+          }
+          approvingId={
+            approveConsentMutation.isPending
+              ? approveConsentMutation.variables
+              : null
+          }
+          rejectingId={
+            rejectConsentMutation.isPending
+              ? rejectConsentMutation.variables
+              : null
+          }
+          onApprove={approveConsent}
+          onReject={rejectConsent}
         />
         {ndiClaimModal}
       </>
@@ -1194,7 +1235,25 @@ function CandidateCredentialSection({
                 </div>
                 <div className="grid gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
                   <p>Course: {credential.courseName ?? "Not specified"}</p>
-                  <p>GPA/CGPA: {credential.gpa ?? credential.cgpa ?? "Not provided"}</p>
+                  <p>GPA: {credential.gpa ?? credential.cgpa ?? "Not provided"}</p>
+                  {credential.schemaName ? (
+                    <p>Schema: {credential.schemaName}</p>
+                  ) : null}
+                  {credential.schemaId ? (
+                    <p className="break-all font-mono text-[12px] text-slate-500">
+                      Schema ID: {credential.schemaId}
+                    </p>
+                  ) : null}
+                  {credential.schemaAttributes &&
+                  credential.schemaAttributes.length > 0 ? (
+                    <div className="mt-1 flex flex-wrap gap-2">
+                      {credential.schemaAttributes.map((attribute) => (
+                        <Badge key={attribute} variant="outline">
+                          {attribute}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : null}
                   <p className="break-all font-mono text-[12px] text-slate-500">
                     Hash: {credential.hash.slice(0, 32)}...
                   </p>
@@ -1220,6 +1279,146 @@ function CandidateCredentialSection({
         />
       )}
     </DashboardSection>
+  );
+}
+
+function CandidateEmployerRequestsSection({
+  pendingRequests,
+  completedRequests,
+  loading,
+  error,
+  approvingId,
+  rejectingId,
+  onApprove,
+  onReject,
+}: {
+  pendingRequests: ConsentRequest[];
+  completedRequests: ConsentRequest[];
+  loading: boolean;
+  error: string | null;
+  approvingId: string | null | undefined;
+  rejectingId: string | null | undefined;
+  onApprove: (id: string, employerName: string) => void;
+  onReject: (id: string, employerName: string) => void;
+}) {
+  return (
+    <div className="grid gap-6">
+      <DashboardSection
+        eyebrow="Privacy control"
+        title="Employer Requests"
+        description="Review employer requests before your profile, contact details, resume summary, or credential portfolio are shared."
+      >
+        {error ? (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </p>
+        ) : loading ? (
+          <p className="text-sm text-slate-500">Loading employer requests...</p>
+        ) : pendingRequests.length > 0 ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {pendingRequests.map((request) => {
+              const employerName = getConsentEmployerName(request);
+              const isApproving = approvingId === request.id;
+              const isRejecting = rejectingId === request.id;
+
+              return (
+                <Card key={request.id}>
+                  <CardContent className="p-6">
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-primary">
+                        <LockKeyhole className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="font-semibold text-slate-950">
+                              {employerName}
+                            </p>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {formatConsentTime(request.requestedAt)}
+                            </p>
+                          </div>
+                          <StatusBadge status="pending" />
+                        </div>
+                        <p className="mt-4 text-sm leading-6 text-slate-600">
+                          {getConsentRequestedFields(request)}
+                        </p>
+                        <p className="mt-3 text-[13px] leading-5 text-slate-500">
+                          {getConsentReason(request)}
+                        </p>
+                        <div className="mt-5 flex flex-wrap gap-3">
+                          <Button
+                            size="sm"
+                            disabled={isApproving || isRejecting}
+                            onClick={() => onApprove(request.id, employerName)}
+                          >
+                            <ShieldCheck
+                              className="mr-2 h-4 w-4"
+                              aria-hidden="true"
+                            />
+                            {isApproving ? "Approving..." : "Approve"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isApproving || isRejecting}
+                            onClick={() => onReject(request.id, employerName)}
+                          >
+                            <XCircle
+                              className="mr-2 h-4 w-4"
+                              aria-hidden="true"
+                            />
+                            {isRejecting ? "Rejecting..." : "Reject"}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState
+            icon={LockKeyhole}
+            title="No pending employer requests"
+            description="New access and verification requests from employers will appear here."
+          />
+        )}
+      </DashboardSection>
+
+      <DashboardSection
+        eyebrow="Consent history"
+        title="Recent Consent Decisions"
+        description="Approved and rejected employer access decisions are kept visible for review."
+      >
+        {completedRequests.length > 0 ? (
+          <div className="grid gap-3">
+            {completedRequests.map((request) => (
+              <Card key={request.id}>
+                <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-semibold text-slate-950">
+                      {getConsentEmployerName(request)}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {getConsentRequestedFields(request)}
+                    </p>
+                  </div>
+                  <StatusBadge status={request.status} />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={LockKeyhole}
+            title="No consent decisions yet"
+            description="Consent decisions will appear here after you review employer requests."
+          />
+        )}
+      </DashboardSection>
+    </div>
   );
 }
 

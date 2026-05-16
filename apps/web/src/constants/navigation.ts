@@ -42,7 +42,6 @@ const navDefinitions: Record<Role, NavDefinition> = {
     { label: "Issue Credential", slug: "issue-credential", icon: FileCheck2 },
     { label: "Credentials", slug: "credentials", icon: BadgeCheck },
     { label: "Pending Requests", slug: "pending-requests", icon: SearchCheck },
-    { label: "Reports", slug: "reports", icon: ScrollText },
     { label: "Settings", slug: "settings", icon: Settings }
   ],
   employer: [

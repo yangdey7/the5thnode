@@ -124,6 +124,10 @@ export type Credential = {
   hash: string;
   qrUrl: string;
   verificationUrl: string;
+  schemaName?: string | null;
+  schemaId?: string | null;
+  schemaAttributes?: string[];
+  isRevocable?: boolean;
   issuedAt: string;
   expiresAt: string | null;
   revokedAt: string | null;

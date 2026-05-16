@@ -1,5 +1,5 @@
 import QRCode from "qrcode";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import { demoUsers } from "@drukcred/shared";
@@ -7,6 +7,7 @@ import { demoUsers } from "@drukcred/shared";
 import { env } from "../config/env";
 import {
   applications,
+  consentRequests,
   credentials,
   institutions,
   jobs,
@@ -20,6 +21,25 @@ import {
 } from "../services/hash.service";
 import { buildVerificationUrl } from "../services/verification.service";
 import { db, pool } from ".";
+
+const academicCertificateAttributes = [
+  "Issuer Name",
+  "Student ID",
+  "Student Name",
+  "Title of Award",
+  "College Name",
+];
+
+const employmentRecordAttributes = [
+  "Employment ID",
+  "Position",
+  "Grade",
+  "Employment Type",
+  "Start Date",
+  "End Date",
+  "Employer",
+  "Salary",
+];
 
 async function upsertDemoUsers() {
   const result = new Map<string, typeof users.$inferSelect>();
@@ -83,6 +103,42 @@ async function seed() {
     })
     .returning();
 
+  const [employmentIssuer] = await db
+    .insert(institutions)
+    .values({
+      userId: employer.id,
+      ndiId: employer.ndiId,
+      name: employer.name,
+      status: "approved",
+    })
+    .onConflictDoUpdate({
+      target: institutions.ndiId,
+      set: {
+        userId: employer.id,
+        name: employer.name,
+        status: "approved",
+        updatedAt: new Date(),
+      },
+    })
+    .returning();
+
+  await db
+    .insert(institutions)
+    .values({
+      userId: null,
+      ndiId: "NDI-INST-PENDING-001",
+      name: "Bhutan Digital Academy",
+      status: "pending",
+    })
+    .onConflictDoUpdate({
+      target: institutions.ndiId,
+      set: {
+        name: "Bhutan Digital Academy",
+        status: "pending",
+        updatedAt: new Date(),
+      },
+    });
+
   const [existingResume] = await db
     .select()
     .from(resumes)
@@ -113,8 +169,9 @@ async function seed() {
     });
   }
 
-  await seedJobs(employer.id);
-  await seedCredential(candidate, institution, institutionUser.id);
+  const frontendJob = await seedJobs(employer.id);
+  await seedCredentialRecords(candidate, institution, employmentIssuer, institutionUser.id);
+  await seedConsentRequest(candidate.id, employer.id, frontendJob?.id ?? null);
 }
 
 async function seedJobs(employerId: string) {
@@ -154,7 +211,7 @@ async function seedJobs(employerId: string) {
   const [frontendJob] = await db
     .select()
     .from(jobs)
-    .where(eq(jobs.title, "Frontend Developer"))
+    .where(and(eq(jobs.title, "Frontend Developer"), eq(jobs.employerId, employerId)))
     .limit(1);
 
   if (frontendJob) {
@@ -180,34 +237,102 @@ async function seedJobs(employerId: string) {
       }
     }
   }
+
+  return frontendJob ?? null;
 }
 
-async function seedCredential(
+async function seedCredentialRecords(
   candidate: typeof users.$inferSelect,
   institution: typeof institutions.$inferSelect,
+  employmentIssuer: typeof institutions.$inferSelect,
   issuedById: string,
 ) {
-  const [existingCredential] = await db
-    .select()
-    .from(credentials)
-    .where(eq(credentials.title, "Bachelor of Computer Science"))
-    .limit(1);
+  await upsertCredentialRecord({
+    candidate,
+    institution,
+    issuedById,
+    title: "Academic Certificate",
+    credentialType: "Academic Certificate",
+    courseName: "Computer Science",
+    description: `Academic Certificate schema with mandatory fields: ${academicCertificateAttributes.join(", ")}.`,
+    grade: "A",
+    gpa: "3.72",
+    issuedAt: new Date("2026-05-15T00:00:00.000Z"),
+    legacyTitles: ["Bachelor of Computer Science"],
+  });
 
-  if (existingCredential) {
-    return;
+  await upsertCredentialRecord({
+    candidate,
+    institution: employmentIssuer,
+    issuedById: null,
+    title: "Employment Record",
+    credentialType: "Employment Record",
+    courseName: "Frontend Developer",
+    description: `Employment Record schema with mandatory fields: ${employmentRecordAttributes.join(", ")}.`,
+    grade: "P2",
+    gpa: "4.00",
+    issuedAt: new Date("2026-05-16T00:00:00.000Z"),
+  });
+}
+
+async function upsertCredentialRecord({
+  candidate,
+  institution,
+  issuedById,
+  title,
+  credentialType,
+  courseName,
+  description,
+  grade,
+  gpa,
+  issuedAt,
+  legacyTitles = [],
+}: {
+  candidate: typeof users.$inferSelect;
+  institution: typeof institutions.$inferSelect;
+  issuedById: string | null;
+  title: string;
+  credentialType: string;
+  courseName: string;
+  description: string;
+  grade: string;
+  gpa: string;
+  issuedAt: Date;
+  legacyTitles?: string[];
+}) {
+  const searchableTitles = [title, ...legacyTitles];
+  let existingCredential: typeof credentials.$inferSelect | undefined;
+
+  for (const searchableTitle of searchableTitles) {
+    const [row] = await db
+      .select()
+      .from(credentials)
+      .where(
+        and(
+          eq(credentials.candidateId, candidate.id),
+          eq(credentials.title, searchableTitle),
+        ),
+      )
+      .limit(1);
+
+    if (row) {
+      existingCredential = row;
+      break;
+    }
   }
 
-  const credentialId = randomUUID();
-  const createdAt = new Date();
-  const issuedAt = new Date("2026-05-15T00:00:00.000Z");
-  const verificationUrl = buildVerificationUrl(credentialId);
+  const credentialId = existingCredential?.id ?? randomUUID();
+  const createdAt = existingCredential?.createdAt ?? new Date();
+  const updatedAt = new Date();
+  const verificationUrl =
+    existingCredential?.verificationUrl ?? buildVerificationUrl(credentialId);
   const hashInput = buildCredentialHashInput({
     credentialId,
     candidateId: candidate.id,
     candidateNdiId: candidate.ndiId,
     institutionId: institution.id,
-    title: "Bachelor of Computer Science",
-    credentialType: "degree",
+    title,
+    credentialType,
     issuedAt: issuedAt.toISOString(),
     createdAt: createdAt.toISOString(),
     salt: createSalt(),
@@ -215,18 +340,43 @@ async function seedCredential(
   const hash = hashCredentialInput(hashInput);
   const qrUrl = await QRCode.toDataURL(verificationUrl);
 
+  if (existingCredential) {
+    await db
+      .update(credentials)
+      .set({
+        institutionId: institution.id,
+        issuedById,
+        title,
+        credentialType,
+        courseName,
+        description,
+        grade,
+        gpa,
+        status: "active",
+        hash,
+        hashInput: { ...hashInput },
+        qrUrl,
+        verificationUrl,
+        issuedAt,
+        revokedAt: null,
+        revokedReason: null,
+        updatedAt,
+      })
+      .where(eq(credentials.id, existingCredential.id));
+    return;
+  }
+
   await db.insert(credentials).values({
     id: credentialId,
     candidateId: candidate.id,
     institutionId: institution.id,
     issuedById,
-    title: "Bachelor of Computer Science",
-    credentialType: "degree",
-    courseName: "Computer Science",
-    description:
-      "Four-year undergraduate degree issued by Royal Thimphu College.",
-    grade: "A",
-    gpa: "3.72",
+    title,
+    credentialType,
+    courseName,
+    description,
+    grade,
+    gpa,
     status: "active",
     hash,
     hashInput: { ...hashInput },
@@ -234,7 +384,45 @@ async function seedCredential(
     verificationUrl,
     issuedAt,
     createdAt,
-    updatedAt: createdAt,
+    updatedAt,
+  });
+}
+
+async function seedConsentRequest(
+  candidateId: string,
+  employerId: string,
+  jobId: string | null,
+) {
+  if (!jobId) {
+    return;
+  }
+
+  const [existingRequest] = await db
+    .select()
+    .from(consentRequests)
+    .where(
+      and(
+        eq(consentRequests.candidateId, candidateId),
+        eq(consentRequests.employerId, employerId),
+        eq(consentRequests.jobId, jobId),
+        eq(consentRequests.requestType, "profile_access"),
+      ),
+    )
+    .limit(1);
+
+  if (existingRequest) {
+    return;
+  }
+
+  await db.insert(consentRequests).values({
+    candidateId,
+    employerId,
+    jobId,
+    requestType: "profile_access",
+    message:
+      "Bhutan Tech Solutions requests access to your profile, resume summary, and verified credential portfolio for the Frontend Developer role.",
+    status: "pending",
+    requestedAt: new Date("2026-05-16T03:00:00.000Z"),
   });
 }
 

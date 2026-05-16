@@ -51,7 +51,7 @@ import {
   updateAdminUserStatus,
 } from "@/services/phase2-service";
 import { useToastStore } from "@/store/toast-store";
-import type { Institution, User, VerificationLog } from "@/types";
+import type { Credential, Institution, User, VerificationLog } from "@/types";
 
 const analyticsIcons = [Users, Building2, FileCheck2, ShieldAlert, BarChart3];
 
@@ -213,6 +213,40 @@ export function AdminDashboard() {
     credentialsQuery.error ??
     jobsQuery.error ??
     logsQuery.error;
+
+  if (activeSlug === "institutions") {
+    return (
+      <AdminInstitutionsSection
+        institutions={institutions}
+        loading={institutionsQuery.isLoading}
+        error={
+          institutionsQuery.error
+            ? getErrorMessage(institutionsQuery.error)
+            : null
+        }
+        reviewingId={
+          institutionDecisionMutation.isPending
+            ? institutionDecisionMutation.variables?.id
+            : null
+        }
+        onReview={(id, decision) =>
+          institutionDecisionMutation.mutate({ id, decision })
+        }
+      />
+    );
+  }
+
+  if (activeSlug === "credentials") {
+    return (
+      <AdminCredentialsSection
+        credentials={credentials}
+        loading={credentialsQuery.isLoading}
+        error={
+          credentialsQuery.error ? getErrorMessage(credentialsQuery.error) : null
+        }
+      />
+    );
+  }
 
   return (
     <div className="grid gap-6">
@@ -593,5 +627,206 @@ export function AdminDashboard() {
         </Card>
       </DashboardSection>
     </div>
+  );
+}
+
+function AdminInstitutionsSection({
+  institutions,
+  loading,
+  error,
+  reviewingId,
+  onReview,
+}: {
+  institutions: Institution[];
+  loading: boolean;
+  error: string | null;
+  reviewingId: string | null | undefined;
+  onReview: (id: string, decision: "approved" | "rejected") => void;
+}) {
+  return (
+    <DashboardSection
+      eyebrow="Institutions"
+      title="Institution Management"
+      description="Review issuer and employer-backed institution records seeded for the demo workflow."
+    >
+      <Card>
+        <CardContent className="p-6">
+          {error ? (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
+            </p>
+          ) : loading ? (
+            <p className="text-sm text-slate-500">Loading institutions...</p>
+          ) : institutions.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Institution</TableHead>
+                  <TableHead>NDI ID</TableHead>
+                  <TableHead>Submitted</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {institutions.map((institution) => {
+                  const isReviewing = reviewingId === institution.id;
+
+                  return (
+                    <TableRow key={institution.id}>
+                      <TableCell>
+                        <p className="font-medium text-slate-900">
+                          {institution.name}
+                        </p>
+                        <p className="text-[13px] text-slate-500">
+                          {institution.userId
+                            ? "Linked user account"
+                            : "Seeded organization"}
+                        </p>
+                      </TableCell>
+                      <TableCell className="font-mono text-[12px] text-slate-500">
+                        {institution.ndiId}
+                      </TableCell>
+                      <TableCell>{formatInstitutionDate(institution)}</TableCell>
+                      <TableCell>
+                        <StatusBadge status={institution.status} />
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            disabled={
+                              isReviewing || institution.status === "approved"
+                            }
+                            onClick={() => onReview(institution.id, "approved")}
+                          >
+                            <CheckCircle2
+                              className="mr-2 h-4 w-4"
+                              aria-hidden="true"
+                            />
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              isReviewing || institution.status === "rejected"
+                            }
+                            onClick={() => onReview(institution.id, "rejected")}
+                          >
+                            <XCircle
+                              className="mr-2 h-4 w-4"
+                              aria-hidden="true"
+                            />
+                            Reject
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          ) : (
+            <EmptyState
+              icon={Building2}
+              title="No institutions found"
+              description="Seeded issuer and employer institution records will appear here."
+            />
+          )}
+        </CardContent>
+      </Card>
+    </DashboardSection>
+  );
+}
+
+function AdminCredentialsSection({
+  credentials,
+  loading,
+  error,
+}: {
+  credentials: Credential[];
+  loading: boolean;
+  error: string | null;
+}) {
+  return (
+    <DashboardSection
+      eyebrow="Credentials"
+      title="Credential Oversight"
+      description="Monitor Academic Certificate and Employment Record credentials across issuers and employers."
+    >
+      <Card>
+        <CardContent className="p-6">
+          {error ? (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
+            </p>
+          ) : loading ? (
+            <p className="text-sm text-slate-500">Loading credentials...</p>
+          ) : credentials.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Credential</TableHead>
+                  <TableHead>Candidate</TableHead>
+                  <TableHead>Issuer</TableHead>
+                  <TableHead>Schema</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {credentials.map((credential) => (
+                  <TableRow key={credential.id}>
+                    <TableCell>
+                      <p className="font-medium text-slate-900">
+                        {credential.title}
+                      </p>
+                      <p className="text-[13px] text-slate-500">
+                        GPA {credential.gpa ?? "not provided"} -{" "}
+                        {credential.credentialType}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      {credential.candidateName ?? credential.candidateId}
+                    </TableCell>
+                    <TableCell>
+                      {credential.institutionName ?? credential.institutionId}
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium text-slate-900">
+                        {credential.schemaName ?? "Custom schema"}
+                      </p>
+                      {credential.schemaId ? (
+                        <p className="max-w-72 truncate font-mono text-[12px] text-slate-500">
+                          {credential.schemaId}
+                        </p>
+                      ) : null}
+                      {credential.schemaAttributes?.length ? (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {credential.schemaAttributes.slice(0, 4).map((attribute) => (
+                            <Badge key={attribute} variant="outline">
+                              {attribute}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={credential.status} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <EmptyState
+              icon={FileCheck2}
+              title="No credentials issued"
+              description="Academic Certificate and Employment Record credentials will appear here after seeding or issuance."
+            />
+          )}
+        </CardContent>
+      </Card>
+    </DashboardSection>
   );
 }

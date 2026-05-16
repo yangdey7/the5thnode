@@ -2,7 +2,6 @@
 
 import {
   BadgeCheck,
-  Download,
   FileCheck2,
   FileText,
   Search,
@@ -51,11 +50,9 @@ import {
   fetchIssuedCredentials,
   fetchPendingDegreeRequests,
   issueCredential,
-  searchCandidateByNdiId,
   updateDegreeRequestStatus,
   type IssueCredentialInput,
 } from "@/services/phase2-service";
-import { useToastStore } from "@/store/toast-store";
 import type { Credential, DegreeRequest, User } from "@/types";
 
 const candidateFilters = ["All", "active", "disabled"] as const;
@@ -78,7 +75,6 @@ export function InstitutionDashboard() {
   const [query, setQuery] = useState("");
   const [candidateFilter, setCandidateFilter] =
     useState<(typeof candidateFilters)[number]>("All");
-  const addToast = useToastStore((state) => state.addToast);
   const queriesEnabled = Boolean(token && user?.role === "institution");
   const issuedCredentialsQuery = useQuery({
     queryKey: ["institution", user?.id, "issued-credentials"],
@@ -171,6 +167,20 @@ export function InstitutionDashboard() {
     );
   }
 
+  if (normalizedActiveSlug === "credentials") {
+    return (
+      <InstitutionCredentialsSection
+        credentials={issuedCredentialsQuery.data ?? []}
+        loading={issuedCredentialsQuery.isLoading}
+        error={
+          issuedCredentialsQuery.error
+            ? getErrorMessage(issuedCredentialsQuery.error)
+            : null
+        }
+      />
+    );
+  }
+
   if (normalizedActiveSlug === "pending-requests") {
     return (
       <InstitutionPendingDegreeRequests
@@ -245,7 +255,7 @@ export function InstitutionDashboard() {
                 Connected credential issuance
               </p>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-                Search a candidate by NDI ID, submit credential details, and
+                Search a candidate by name, submit credential details, and
                 generate the verification hash and QR URL through the backend.
               </p>
             </div>
@@ -399,42 +409,6 @@ export function InstitutionDashboard() {
         </DashboardSection>
       </section>
 
-      <DashboardSection
-        eyebrow="Reports"
-        title="Credential Trends"
-        description="Credential reporting based on the current issuer records."
-        action={
-          <Button
-            variant="outline"
-            onClick={() =>
-              addToast({
-                tone: "info",
-                title: "Report Export Queued",
-                description: "Credential report export is ready.",
-              })
-            }
-          >
-            <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-            Export Report
-          </Button>
-        }
-      >
-        <Card>
-          <CardContent className="grid gap-6 p-6 lg:grid-cols-3">
-            {dashboardStats.slice(0, 3).map((stat) => (
-              <div
-                key={stat.label}
-                className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
-              >
-                <p className="text-sm font-semibold text-slate-950">
-                  {stat.label}
-                </p>
-                <MiniBars values={stat.chart} />
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </DashboardSection>
     </div>
   );
 }
@@ -446,7 +420,10 @@ function InstitutionIssueCredential({
   issuedCredentials: Credential[];
   onIssued: () => void;
 }) {
-  const [candidateNdiId, setCandidateNdiId] = useState("NDI-CAND-001");
+  const [candidateQuery, setCandidateQuery] = useState("Dorji Sonam");
+  const [candidateResults, setCandidateResults] = useState<
+    Array<Pick<User, "id" | "ndiId" | "name" | "role" | "status">>
+  >([]);
   const [candidate, setCandidate] =
     useState<Pick<User, "id" | "ndiId" | "name" | "role" | "status"> | null>(
       null,
@@ -455,22 +432,25 @@ function InstitutionIssueCredential({
     null,
   );
   const [form, setForm] = useState<IssueCredentialInput>({
-    candidateNdiId: "NDI-CAND-001",
-    title: "Bachelor of Computer Science",
-    credentialType: "degree",
+    candidateNdiId: "",
+    title: "Academic Certificate",
+    credentialType: "Academic Certificate",
     courseName: "Computer Science",
-    gpa: "3.7",
-    cgpa: "3.7",
+    gpa: "3.72",
+    cgpa: "3.72",
     grade: "A",
-    description: "Completed undergraduate degree",
+    description:
+      "Academic Certificate with Issuer Name, Student ID, Student Name, Title of Award, and College Name.",
     issuedAt: new Date().toISOString(),
     expiresAt: null,
   });
   const candidateSearch = useMutation({
-    mutationFn: searchCandidateByNdiId,
-    onSuccess: (result) => {
-      setCandidate(result);
-      setForm((current) => ({ ...current, candidateNdiId: result.ndiId }));
+    mutationFn: fetchCandidateDirectory,
+    onSuccess: (results) => {
+      setCandidateResults(results);
+      if (results.length === 1) {
+        selectCandidate(results[0]);
+      }
     },
   });
   const issueCredentialMutation = useMutation({
@@ -488,36 +468,46 @@ function InstitutionIssueCredential({
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  function selectCandidate(
+    selectedCandidate: Pick<User, "id" | "ndiId" | "name" | "role" | "status">,
+  ) {
+    setCandidate(selectedCandidate);
+    setForm((current) => ({
+      ...current,
+      candidateNdiId: selectedCandidate.ndiId,
+    }));
+  }
+
   return (
     <div className="grid gap-6">
       <DashboardSection
         eyebrow="Credential issuance"
         title="Issue Credential"
-        description="Search a candidate by NDI ID, submit credential details, and generate a mock blockchain hash with verification URL."
+        description="Search a candidate by name, submit credential details, and generate a verification hash with public verification URL."
       >
         <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
           <Card>
             <CardHeader>
               <CardTitle>Candidate Search</CardTitle>
               <CardDescription>
-                Institution and admin users can search candidates by NDI ID.
+                Search by candidate name, then select the candidate before issuing.
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4">
               <div>
                 <label className="text-[13px] font-medium text-slate-600">
-                  Candidate NDI ID
+                  Candidate name
                 </label>
                 <div className="mt-2 flex gap-2">
                   <Input
-                    value={candidateNdiId}
-                    onChange={(event) => setCandidateNdiId(event.target.value)}
-                    placeholder="NDI-CAND-001"
+                    value={candidateQuery}
+                    onChange={(event) => setCandidateQuery(event.target.value)}
+                    placeholder="Dorji Sonam"
                   />
                   <Button
                     type="button"
                     disabled={candidateSearch.isPending}
-                    onClick={() => candidateSearch.mutate(candidateNdiId)}
+                    onClick={() => candidateSearch.mutate(candidateQuery)}
                   >
                     <Search className="mr-2 h-4 w-4" aria-hidden="true" />
                     Search
@@ -528,6 +518,33 @@ function InstitutionIssueCredential({
                 <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                   {getErrorMessage(candidateSearch.error)}
                 </p>
+              ) : null}
+              {candidateResults.length > 0 ? (
+                <div className="grid gap-2">
+                  {candidateResults.map((result) => {
+                    const selected = candidate?.id === result.id;
+
+                    return (
+                      <button
+                        key={result.id}
+                        type="button"
+                        onClick={() => selectCandidate(result)}
+                        className={`rounded-2xl border p-4 text-left transition ${
+                          selected
+                            ? "border-primary bg-primary/5"
+                            : "border-slate-200 bg-white hover:border-primary/40"
+                        }`}
+                      >
+                        <p className="font-semibold text-slate-950">
+                          {result.name}
+                        </p>
+                        <p className="mt-1 text-sm text-slate-500">
+                          {result.ndiId}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               ) : null}
               {candidate ? (
                 <div className="rounded-2xl border border-primary/20 bg-slate-50 p-4">
@@ -545,7 +562,7 @@ function InstitutionIssueCredential({
             <CardHeader>
               <CardTitle>Credential Details</CardTitle>
               <CardDescription>
-                Issue a demo credential with hash and public verification URL.
+                Issue an Academic Certificate with hash and public verification URL.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -553,9 +570,12 @@ function InstitutionIssueCredential({
                 className="grid gap-4"
                 onSubmit={(event) => {
                   event.preventDefault();
+                  if (!candidate) {
+                    return;
+                  }
                   issueCredentialMutation.mutate({
                     ...form,
-                    candidateNdiId: candidate?.ndiId ?? candidateNdiId,
+                    candidateNdiId: candidate.ndiId,
                   });
                 }}
               >
@@ -630,7 +650,10 @@ function InstitutionIssueCredential({
                     {getErrorMessage(issueCredentialMutation.error)}
                   </p>
                 ) : null}
-                <Button type="submit" disabled={issueCredentialMutation.isPending}>
+                <Button
+                  type="submit"
+                  disabled={!candidate || issueCredentialMutation.isPending}
+                >
                   <Stamp className="mr-2 h-4 w-4" aria-hidden="true" />
                   {issueCredentialMutation.isPending
                     ? "Issuing..."
@@ -697,6 +720,90 @@ function InstitutionIssueCredential({
         </div>
       </DashboardSection>
     </div>
+  );
+}
+
+function InstitutionCredentialsSection({
+  credentials,
+  loading,
+  error,
+}: {
+  credentials: Credential[];
+  loading: boolean;
+  error: string | null;
+}) {
+  return (
+    <DashboardSection
+      eyebrow="Issued registry"
+      title="Credentials"
+      description="Issued Academic Certificate and Employment Record credentials from the connected backend."
+    >
+      <Card>
+        <CardContent className="p-6">
+          {error ? (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
+            </p>
+          ) : loading ? (
+            <TableSkeleton columns={5} rows={5} />
+          ) : credentials.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Credential</TableHead>
+                  <TableHead>Candidate</TableHead>
+                  <TableHead>Schema</TableHead>
+                  <TableHead>Issued</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {credentials.map((credential) => (
+                  <TableRow key={credential.id}>
+                    <TableCell>
+                      <p className="font-medium text-slate-900">
+                        {credential.title}
+                      </p>
+                      <p className="text-[13px] text-slate-500">
+                        {credential.credentialType}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <p>{credential.candidateName ?? "Candidate"}</p>
+                      <p className="text-[13px] text-slate-500">
+                        {credential.courseName ?? "No course specified"}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <p className="font-medium text-slate-900">
+                        {credential.schemaName ?? "Custom schema"}
+                      </p>
+                      {credential.schemaId ? (
+                        <p className="max-w-72 truncate font-mono text-[12px] text-slate-500">
+                          {credential.schemaId}
+                        </p>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      {new Date(credential.issuedAt).toLocaleDateString()}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={credential.status} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <EmptyState
+              icon={FileCheck2}
+              title="No issued credentials"
+              description="Issued credentials will appear here after Academic Certificate or Employment Record records are created."
+            />
+          )}
+        </CardContent>
+      </Card>
+    </DashboardSection>
   );
 }
 

@@ -39,6 +39,54 @@ const revokeCredentialSchema = z.object({
   reason: z.string().min(3),
 });
 
+const credentialSchemaMetadata = {
+  "Academic Certificate": {
+    schemaName: "Academic Certificate",
+    schemaId:
+      "https://dev-schema.ngotag.com/schemas/ff021513-94b1-407d-a0ee-bb829531df42",
+    isRevocable: true,
+    attributes: [
+      "Issuer Name",
+      "Student ID",
+      "Student Name",
+      "Title of Award",
+      "College Name",
+    ],
+  },
+  "Employment Record": {
+    schemaName: "Employment Record",
+    schemaId:
+      "https://dev-schema.ngotag.com/schemas/082ac45e-853e-4667-8aa1-7982feb004c5",
+    isRevocable: true,
+    attributes: [
+      "Employment ID",
+      "Position",
+      "Grade",
+      "Employment Type",
+      "Start Date",
+      "End Date",
+      "Employer",
+      "Salary",
+    ],
+  },
+} as const;
+
+function resolveCredentialSchema(credential: typeof credentials.$inferSelect) {
+  const titleMatch =
+    credential.title in credentialSchemaMetadata
+      ? credential.title
+      : credential.credentialType in credentialSchemaMetadata
+        ? credential.credentialType
+        : credential.title.toLowerCase().includes("bachelor") ||
+            credential.title.toLowerCase().includes("certificate")
+          ? "Academic Certificate"
+          : null;
+
+  return titleMatch
+    ? credentialSchemaMetadata[titleMatch as keyof typeof credentialSchemaMetadata]
+    : null;
+}
+
 function candidateLookupIds(ndiId: string) {
   return ndiId === "NDI-CAND-001" ? [ndiId, "1234"] : [ndiId];
 }
@@ -66,6 +114,8 @@ function serializeCredential(
     institutionName?: string | null;
   } = {},
 ) {
+  const schema = resolveCredentialSchema(credential);
+
   return {
     id: credential.id,
     candidateId: credential.candidateId,
@@ -84,6 +134,10 @@ function serializeCredential(
     hash: credential.hash,
     qrUrl: credential.qrUrl,
     verificationUrl: credential.verificationUrl,
+    schemaName: schema?.schemaName ?? null,
+    schemaId: schema?.schemaId ?? null,
+    isRevocable: schema?.isRevocable ?? true,
+    schemaAttributes: schema?.attributes ?? [],
     issuedAt: credential.issuedAt.toISOString(),
     expiresAt: credential.expiresAt?.toISOString() ?? null,
     revokedAt: credential.revokedAt?.toISOString() ?? null,
