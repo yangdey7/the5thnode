@@ -2,18 +2,22 @@ import { api } from "@/lib/api";
 import type {
   Application,
   ApplicationWithJob,
+  ConsentRequest,
   Credential,
   DegreeRequest,
   DegreeRequestStatus,
   DegreeRequestType,
   GradeCountry,
   GradeScale,
+  Institution,
   Job,
   MatchedCandidate,
   MatchedJob,
   NdiCredentialClaimSession,
   Resume,
   User,
+  UserStatus,
+  VerificationLog,
 } from "@/types";
 
 export type IssueCredentialInput = {
@@ -49,6 +53,13 @@ export type CreateDegreeRequestInput = {
   gradingScale?: GradeScale | null;
   gradeValue?: string | null;
   notes?: string | null;
+};
+
+export type CreateConsentRequestInput = {
+  candidateId: string;
+  jobId: string;
+  requestType?: string;
+  message?: string | null;
 };
 
 export function uploadResume(file: File) {
@@ -153,4 +164,81 @@ export function fetchDegreeRequestNdiClaimSession(sessionId: string) {
   return api<NdiCredentialClaimSession>(
     `/degree-requests/ndi-claim/${sessionId}`,
   );
+}
+
+export function fetchMyConsentRequests() {
+  return api<ConsentRequest[]>("/consent-requests/me");
+}
+
+export function createConsentRequest(input: CreateConsentRequestInput) {
+  return api<ConsentRequest>("/consent-requests", {
+    method: "POST",
+    body: {
+      requestType: "profile_access",
+      ...input,
+    },
+  });
+}
+
+export function approveConsentRequest(id: string) {
+  return api<ConsentRequest>(`/consent-requests/${id}/approve`, {
+    method: "POST",
+  });
+}
+
+export function rejectConsentRequest(id: string) {
+  return api<ConsentRequest>(`/consent-requests/${id}/reject`, {
+    method: "POST",
+  });
+}
+
+export function revokeConsentRequest(id: string) {
+  return api<ConsentRequest>(`/consent-requests/${id}/revoke`, {
+    method: "POST",
+  });
+}
+
+export function fetchCandidateDirectory(query?: string) {
+  const search = query?.trim();
+  const path = search
+    ? `/users/candidates?query=${encodeURIComponent(search)}`
+    : "/users/candidates";
+
+  return api<Array<Pick<User, "id" | "ndiId" | "name" | "role" | "status">>>(
+    path,
+  );
+}
+
+export function fetchAdminUsers() {
+  return api<User[]>("/admin/users");
+}
+
+export function updateAdminUserStatus(input: {
+  id: string;
+  status: UserStatus;
+}) {
+  return api<User>(`/admin/users/${input.id}/status`, {
+    method: "PATCH",
+    body: { status: input.status },
+  });
+}
+
+export function fetchAdminInstitutions() {
+  return api<Institution[]>("/admin/institutions");
+}
+
+export function approveAdminInstitution(id: string) {
+  return api<Institution>(`/admin/institutions/${id}/approve`, {
+    method: "POST",
+  });
+}
+
+export function rejectAdminInstitution(id: string) {
+  return api<Institution>(`/admin/institutions/${id}/reject`, {
+    method: "POST",
+  });
+}
+
+export function fetchAdminVerificationLogs() {
+  return api<VerificationLog[]>("/admin/verification-logs");
 }

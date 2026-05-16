@@ -47,6 +47,10 @@ function credentialRelevanceScore(credentialTitles: string[], jobText: string) {
   return matchingCredentials.length > 0 ? 1 : 0.4;
 }
 
+function uniqueValues(values: string[]) {
+  return Array.from(new Set(values));
+}
+
 function maxCredentialGpa(candidateCredentials: Array<{ gpa: string | null }>) {
   const gpas = candidateCredentials
     .map((credential) => (credential.gpa ? Number(credential.gpa) : null))
@@ -92,8 +96,8 @@ export async function getMatchesForJob(
     const candidateSkills = latestResume?.skills ?? [];
     const required = overlapScore(candidateSkills, job.requiredSkills);
     const preferred = overlapScore(candidateSkills, job.preferredSkills);
-    const credentialTitles = candidateCredentials.map(
-      (credential) => credential.title,
+    const credentialTitles = uniqueValues(
+      candidateCredentials.map((credential) => credential.title),
     );
     const credentialScore = credentialRelevanceScore(
       credentialTitles,
@@ -181,8 +185,8 @@ export async function getMatchingJobsForCandidate(candidateId: string) {
     .where(eq(credentials.candidateId, candidateId));
 
   const candidateSkills = latestResume?.skills ?? [];
-  const credentialTitles = candidateCredentials.map(
-    (credential) => credential.title,
+  const credentialTitles = uniqueValues(
+    candidateCredentials.map((credential) => credential.title),
   );
   const candidateGpa = maxCredentialGpa(candidateCredentials);
 

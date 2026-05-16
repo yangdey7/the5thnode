@@ -16,7 +16,7 @@
     "web:lint": "npm --workspace apps/web run lint",
     "api:dev": "bun run --cwd apps/api dev",
     "api:start": "bun run --cwd apps/api start",
-    "api:typecheck": "bun run --cwd apps/api typecheck",
+    "api:typecheck": "npm --workspace apps/api run typecheck",
     "api:db:generate": "bun run --cwd apps/api db:generate",
     "api:db:migrate": "bun run --cwd apps/api db:migrate",
     "api:db:seed": "bun run --cwd apps/api db:seed",
@@ -26,7 +26,7 @@
     "db:generate": "npm run api:db:generate",
     "db:migrate": "npm run api:db:migrate",
     "db:seed": "npm run api:db:seed",
-    "lint": "npm run web:lint && bun run --cwd apps/api lint",
+    "lint": "npm run web:lint && npm --workspace apps/api run lint",
     "format": "prettier --write .",
     "prepare": "husky"
   },

@@ -16,6 +16,38 @@ const createConsentSchema = z.object({
   message: z.string().nullable().optional(),
 });
 
+function serializeConsentRequest(
+  request: typeof consentRequests.$inferSelect,
+  names: {
+    employerName?: string | null;
+    candidateName?: string | null;
+    candidateNdiId?: string | null;
+    jobTitle?: string | null;
+    jobCompany?: string | null;
+  } = {},
+) {
+  return {
+    id: request.id,
+    employerId: request.employerId,
+    employerName: names.employerName ?? null,
+    candidateId: request.candidateId,
+    candidateName: names.candidateName ?? null,
+    candidateNdiId: names.candidateNdiId ?? null,
+    jobId: request.jobId,
+    jobTitle: names.jobTitle ?? null,
+    jobCompany: names.jobCompany ?? null,
+    requestType: request.requestType,
+    message: request.message,
+    status: request.status,
+    requestedAt: request.requestedAt.toISOString(),
+    respondedAt: request.respondedAt?.toISOString() ?? null,
+    revokedAt: request.revokedAt?.toISOString() ?? null,
+    expiresAt: request.expiresAt?.toISOString() ?? null,
+    createdAt: request.createdAt.toISOString(),
+    updatedAt: request.updatedAt.toISOString(),
+  };
+}
+
 consentRouter.post(
   "/",
   authenticate,
@@ -58,7 +90,14 @@ consentRouter.post(
       .limit(1);
 
     if (existingPending) {
-      res.json({ consentRequest: existingPending });
+      const data = serializeConsentRequest(existingPending, {
+        employerName: employer.name,
+        candidateName: candidate.name,
+        candidateNdiId: candidate.ndiId,
+        jobTitle: job.title,
+        jobCompany: job.company,
+      });
+      res.json({ data, error: null, consentRequest: data });
       return;
     }
 
@@ -73,7 +112,14 @@ consentRouter.post(
       })
       .returning();
 
-    res.status(201).json({ consentRequest });
+    const data = serializeConsentRequest(consentRequest, {
+      employerName: employer.name,
+      candidateName: candidate.name,
+      candidateNdiId: candidate.ndiId,
+      jobTitle: job.title,
+      jobCompany: job.company,
+    });
+    res.status(201).json({ data, error: null, consentRequest: data });
   }),
 );
 
@@ -85,21 +131,42 @@ consentRouter.get(
 
     if (user.role === "candidate") {
       const rows = await db
-        .select()
+        .select({
+          request: consentRequests,
+          employerName: users.name,
+          jobTitle: jobs.title,
+          jobCompany: jobs.company,
+        })
         .from(consentRequests)
+        .innerJoin(users, eq(consentRequests.employerId, users.id))
+        .innerJoin(jobs, eq(consentRequests.jobId, jobs.id))
         .where(eq(consentRequests.candidateId, user.id))
         .orderBy(desc(consentRequests.createdAt));
-      res.json({ consentRequests: rows });
+      const data = rows.map((row) =>
+        serializeConsentRequest(row.request, row),
+      );
+      res.json({ data, error: null, consentRequests: data });
       return;
     }
 
     if (user.role === "employer") {
       const rows = await db
-        .select()
+        .select({
+          request: consentRequests,
+          candidateName: users.name,
+          candidateNdiId: users.ndiId,
+          jobTitle: jobs.title,
+          jobCompany: jobs.company,
+        })
         .from(consentRequests)
+        .innerJoin(users, eq(consentRequests.candidateId, users.id))
+        .innerJoin(jobs, eq(consentRequests.jobId, jobs.id))
         .where(eq(consentRequests.employerId, user.id))
         .orderBy(desc(consentRequests.createdAt));
-      res.json({ consentRequests: rows });
+      const data = rows.map((row) =>
+        serializeConsentRequest(row.request, row),
+      );
+      res.json({ data, error: null, consentRequests: data });
       return;
     }
 
@@ -107,7 +174,8 @@ consentRouter.get(
       .select()
       .from(consentRequests)
       .orderBy(desc(consentRequests.createdAt));
-    res.json({ consentRequests: rows });
+    const data = rows.map((request) => serializeConsentRequest(request));
+    res.json({ data, error: null, consentRequests: data });
   }),
 );
 
@@ -140,7 +208,8 @@ consentRouter.post(
       .where(eq(consentRequests.id, consentRequest.id))
       .returning();
 
-    res.json({ consentRequest: updatedRequest });
+    const data = await serializeConsentRequestWithNames(updatedRequest);
+    res.json({ data, error: null, consentRequest: data });
   }),
 );
 
@@ -173,7 +242,8 @@ consentRouter.post(
       .where(eq(consentRequests.id, consentRequest.id))
       .returning();
 
-    res.json({ consentRequest: updatedRequest });
+    const data = await serializeConsentRequestWithNames(updatedRequest);
+    res.json({ data, error: null, consentRequest: data });
   }),
 );
 
@@ -206,9 +276,28 @@ consentRouter.post(
       .where(eq(consentRequests.id, consentRequest.id))
       .returning();
 
-    res.json({ consentRequest: updatedRequest });
+    const data = await serializeConsentRequestWithNames(updatedRequest);
+    res.json({ data, error: null, consentRequest: data });
   }),
 );
+
+async function serializeConsentRequestWithNames(
+  request: typeof consentRequests.$inferSelect,
+) {
+  const [[employer], [candidate], [job]] = await Promise.all([
+    db.select().from(users).where(eq(users.id, request.employerId)).limit(1),
+    db.select().from(users).where(eq(users.id, request.candidateId)).limit(1),
+    db.select().from(jobs).where(eq(jobs.id, request.jobId)).limit(1),
+  ]);
+
+  return serializeConsentRequest(request, {
+    employerName: employer?.name,
+    candidateName: candidate?.name,
+    candidateNdiId: candidate?.ndiId,
+    jobTitle: job?.title,
+    jobCompany: job?.company,
+  });
+}
 
 async function getCandidateConsentRequest(id: string, candidateId: string) {
   const [consentRequest] = await db

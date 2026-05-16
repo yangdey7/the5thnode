@@ -42,52 +42,148 @@ import {
   InsightCard,
   ProgressBar,
 } from "@/features/dashboard/components/dashboard-section";
-import { employerMock } from "@/features/dashboard/data/day2-mock-data";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 import { getErrorMessage } from "@/services/api-client";
 import {
+  createConsentRequest,
   createJob,
   fetchJobMatches,
   fetchJobs,
+  fetchMyConsentRequests,
   type CreateJobInput,
 } from "@/services/phase2-service";
-import { useConsentStore } from "@/store/consent-store";
 import { useToastStore } from "@/store/toast-store";
-import type { Job, MatchedCandidate } from "@/types";
+import type { ConsentRequest, Job, MatchedCandidate } from "@/types";
+
+function getCandidateDisplayName(candidate: MatchedCandidate) {
+  return candidate.profile?.name ?? candidate.displayCode ?? candidate.anonymousDisplayCode;
+}
+
+function buildConsentMessage(candidate: MatchedCandidate, job: Job | null) {
+  const jobTitle = job?.title ?? "the selected role";
+
+  return `Requesting profile access for ${getCandidateDisplayName(candidate)} after strong AI match and verified credential fit for ${jobTitle}.`;
+}
+
+function uniqueStrings(values: string[]) {
+  return Array.from(new Set(values));
+}
 
 export function EmployerDashboard() {
   const activeSlug = useDashboardSection();
   const searchParams = useSearchParams();
   const navItem = getNavItem("employer", activeSlug);
   const queryClient = useQueryClient();
-  const [selectedCandidate, setSelectedCandidate] = useState<string | null>(
+  const [selectedCandidate, setSelectedCandidate] = useState<MatchedCandidate | null>(
     null,
   );
+  const [accessReason, setAccessReason] = useState("");
   const [skills, setSkills] = useState(["React", "TypeScript", "Next.js"]);
-  const { requests, requestAccess } = useConsentStore();
+  const [jobDraft, setJobDraft] = useState<CreateJobInput>({
+    title: "Frontend Developer",
+    description:
+      "Build polished government-tech dashboards with React, TypeScript, and TailwindCSS.",
+    location: "Thimphu",
+    employmentType: "full_time",
+    requiredSkills: ["React", "TypeScript", "Next.js"],
+    preferredSkills: ["TailwindCSS", "UI Design"],
+    minimumGpa: "3.0",
+  });
   const addToast = useToastStore((state) => state.addToast);
-  const modalCandidate = employerMock.candidates.find(
-    (candidate) => candidate.code === selectedCandidate,
-  );
-  const modalRequest = requests.find(
-    (request) => request.candidateCode === selectedCandidate,
-  );
-  const modalIsRevealed =
-    Boolean(modalCandidate?.revealed) || modalRequest?.status === "approved";
-  const modalCandidateName =
-    modalCandidate && "name" in modalCandidate
-      ? modalCandidate.name
-      : modalCandidate?.code;
   const jobsQuery = useQuery({
     queryKey: ["employer", "jobs"],
     queryFn: fetchJobs,
   });
-  const selectedJobId = searchParams.get("jobId") ?? jobsQuery.data?.[0]?.id ?? null;
+  const jobs = jobsQuery.data ?? [];
+  const selectedJobId = searchParams.get("jobId") ?? jobs[0]?.id ?? null;
+  const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? jobs[0] ?? null;
+  const matchesQuery = useQuery({
+    queryKey: ["employer", "matches", selectedJob?.id],
+    queryFn: () => fetchJobMatches(selectedJob!.id),
+    enabled: Boolean(selectedJob?.id),
+  });
+  const consentRequestsQuery = useQuery({
+    queryKey: ["employer", "consent-requests"],
+    queryFn: fetchMyConsentRequests,
+  });
+  const matches = matchesQuery.data ?? [];
+  const consentRequests = consentRequestsQuery.data ?? [];
+  const pendingConsentRequests = consentRequests.filter(
+    (request) => request.status === "pending",
+  );
+  const modalIsRevealed = Boolean(selectedCandidate?.hasApprovedConsent);
+  const modalCandidateName = selectedCandidate
+    ? getCandidateDisplayName(selectedCandidate)
+    : "Candidate";
+  const dashboardJobMutation = useMutation({
+    mutationFn: createJob,
+    onSuccess: async (job) => {
+      await queryClient.invalidateQueries({ queryKey: ["employer", "jobs"] });
+      addToast({
+        tone: "success",
+        title: "Job Posted",
+        description: `${job.title} is live and ready for AI matching.`,
+      });
+    },
+    onError: (error) => {
+      addToast({
+        tone: "error",
+        title: "Job Posting Failed",
+        description: getErrorMessage(error),
+      });
+    },
+  });
+  const consentRequestMutation = useMutation({
+    mutationFn: createConsentRequest,
+    onSuccess: async (request) => {
+      await queryClient.invalidateQueries({
+        queryKey: ["employer", "consent-requests"],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ["employer", "matches", request.jobId],
+      });
+      addToast({
+        tone: "success",
+        title: "Access Request Sent",
+        description: "The candidate will receive a consent request notification.",
+      });
+      setSelectedCandidate(null);
+    },
+    onError: (error) => {
+      addToast({
+        tone: "error",
+        title: "Access Request Failed",
+        description: getErrorMessage(error),
+      });
+    },
+  });
+
+  function openAccessRequest(candidate: MatchedCandidate) {
+    setSelectedCandidate(candidate);
+    setAccessReason(buildConsentMessage(candidate, selectedJob));
+  }
+
+  function sendAccessRequest(candidate: MatchedCandidate, message: string) {
+    if (!selectedJob) {
+      addToast({
+        tone: "error",
+        title: "Select a Job",
+        description: "Create or select a job before requesting profile access.",
+      });
+      return;
+    }
+
+    consentRequestMutation.mutate({
+      candidateId: candidate.candidateId,
+      jobId: selectedJob.id,
+      message,
+    });
+  }
 
   if (activeSlug === "job-posts") {
     return (
       <EmployerJobsSection
-        jobs={jobsQuery.data ?? []}
+        jobs={jobs}
         loading={jobsQuery.isLoading}
         error={jobsQuery.error ? getErrorMessage(jobsQuery.error) : null}
         onCreated={() =>
@@ -100,8 +196,31 @@ export function EmployerDashboard() {
   if (activeSlug === "candidates") {
     return (
       <EmployerMatchesSection
-        jobs={jobsQuery.data ?? []}
+        jobs={jobs}
         selectedJobId={selectedJobId}
+        onRequestAccess={(candidate, job) => {
+          setSelectedCandidate(candidate);
+          setAccessReason(buildConsentMessage(candidate, job));
+        }}
+        requestingCandidateId={
+          consentRequestMutation.isPending
+            ? consentRequestMutation.variables?.candidateId
+            : null
+        }
+      />
+    );
+  }
+
+  if (activeSlug === "requests") {
+    return (
+      <EmployerConsentRequestsSection
+        requests={consentRequests}
+        loading={consentRequestsQuery.isLoading}
+        error={
+          consentRequestsQuery.error
+            ? getErrorMessage(consentRequestsQuery.error)
+            : null
+        }
       />
     );
   }
@@ -124,19 +243,19 @@ export function EmployerDashboard() {
       <section className="grid gap-4 md:grid-cols-3">
         <InsightCard
           label="Recommended candidates"
-          value="18"
+          value={String(matches.length)}
           detail="Ranked by AI match fit"
           icon={Users}
         />
         <InsightCard
           label="Open job posts"
-          value="5"
+          value={String(jobs.length)}
           detail="Hiring workflows in progress"
           icon={BriefcaseBusiness}
         />
         <InsightCard
           label="Access requests"
-          value="7"
+          value={String(pendingConsentRequests.length)}
           detail="Consent-controlled profile views"
           icon={LockKeyhole}
           tone="gold"
@@ -148,118 +267,41 @@ export function EmployerDashboard() {
         title="Recommended Candidates"
         description="Identity remains hidden until consent is approved. Employers can evaluate skills and credentials without exposing personal data."
       >
-        <div className="grid gap-4 xl:grid-cols-3">
-          {employerMock.candidates.map((candidate) => {
-            const request = requests.find(
-              (item) => item.candidateCode === candidate.code,
-            );
-            const isRevealed =
-              candidate.revealed || request?.status === "approved";
-            const requestSent = request?.status === "pending";
-            const requestRejected = request?.status === "rejected";
-
-            return (
-              <Card
-                key={candidate.code}
-                className="relative overflow-hidden transition duration-300 hover:-translate-y-0.5 hover:shadow-lg"
-              >
-                <CardContent className="grid gap-5 p-6">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="text-lg font-semibold text-slate-950">
-                        {isRevealed ? candidate.name : candidate.code}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {candidate.experience} - {candidate.credentials}{" "}
-                        credentials
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-slate-100 px-3 py-2 text-center">
-                      <p className="text-xl font-bold text-primary">
-                        {candidate.match}%
-                      </p>
-                      <p className="text-[11px] font-medium text-slate-500">
-                        match
-                      </p>
-                    </div>
-                  </div>
-
-                  {!isRevealed ? (
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                        <LockKeyhole
-                          className="h-4 w-4 text-primary"
-                          aria-hidden="true"
-                        />
-                        Identity protected
-                      </div>
-                      <div className="mt-3 grid gap-2" aria-label="Restricted candidate identity">
-                        {[
-                          ["Name", candidate.name],
-                          ["Email", candidate.email],
-                          ["Phone", candidate.phone],
-                        ].map(([label, value]) => (
-                          <div key={label} className="flex items-center justify-between gap-3 text-sm">
-                            <span className="text-slate-500">{label}</span>
-                            <span className="select-none rounded bg-slate-200 px-2 py-0.5 font-medium text-slate-700 blur-[3px]" aria-hidden="true">
-                              {value}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      {requestSent ? (
-                        <div className="mt-4 rounded-xl border border-brand-gold/30 bg-brand-gold/10 p-3 text-[13px] font-medium text-slate-700">
-                          Access request sent. Waiting for candidate consent
-                          approval.
-                        </div>
-                      ) : null}
-                      {requestRejected ? (
-                        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3 text-[13px] font-medium text-slate-600">
-                          Request rejected. Identity remains anonymized.
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <div className="rounded-2xl border border-primary/20 bg-slate-50 p-4 transition duration-300">
-                      <p className="text-sm font-semibold text-slate-950">
-                        <ShieldCheck className="unlock-pop mr-2 inline h-4 w-4 text-brand-gold" aria-hidden="true" />
-                        Consent approved
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {candidate.email} - {candidate.phone}
-                      </p>
-                    </div>
-                  )}
-
-                  <ProgressBar value={candidate.match} label="Compatibility" />
-
-                  <div className="flex flex-wrap gap-2">
-                    {candidate.skills.map((skill) => (
-                      <Badge key={skill} variant="outline">
-                        {skill}
-                      </Badge>
-                    ))}
-                  </div>
-
-                  <Button
-                    variant={
-                      isRevealed || requestSent ? "outline" : "default"
-                    }
-                    disabled={requestSent}
-                    onClick={() => setSelectedCandidate(candidate.code)}
-                  >
-                    <ShieldCheck className="mr-2 h-4 w-4" aria-hidden="true" />
-                    {requestSent
-                      ? "Awaiting Consent"
-                      : isRevealed
-                        ? "View Profile"
-                        : "Request Access"}
-                  </Button>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+        {!selectedJob ? (
+          <EmptyState
+            icon={BriefcaseBusiness}
+            title="No job selected"
+            description="Create a job to generate anonymized candidate matches."
+          />
+        ) : matchesQuery.isLoading ? (
+          <p className="text-sm text-slate-500">Loading candidate matches...</p>
+        ) : matchesQuery.error ? (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {getErrorMessage(matchesQuery.error)}
+          </p>
+        ) : matches.length > 0 ? (
+          <div className="grid gap-4 xl:grid-cols-3">
+            {matches.slice(0, 6).map((candidate) => (
+              <AnonymizedCandidateCard
+                key={candidate.candidateId}
+                candidate={candidate}
+                job={selectedJob}
+                requesting={
+                  consentRequestMutation.isPending &&
+                  consentRequestMutation.variables?.candidateId ===
+                    candidate.candidateId
+                }
+                onRequestAccess={openAccessRequest}
+              />
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={Users}
+            title="No matches yet"
+            description="Upload candidate resumes and issue credentials to generate matches."
+          />
+        )}
       </DashboardSection>
 
       <section className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
@@ -274,7 +316,16 @@ export function EmployerDashboard() {
                 <label className="text-[13px] font-medium text-slate-600">
                   Job title
                 </label>
-                <Input className="mt-2" defaultValue="Frontend Developer" />
+                <Input
+                  className="mt-2"
+                  value={jobDraft.title}
+                  onChange={(event) =>
+                    setJobDraft((current) => ({
+                      ...current,
+                      title: event.target.value,
+                    }))
+                  }
+                />
               </div>
               <div>
                 <label className="text-[13px] font-medium text-slate-600">
@@ -282,21 +333,50 @@ export function EmployerDashboard() {
                 </label>
                 <Textarea
                   className="mt-2"
-                  defaultValue="Build polished government-tech dashboards with React, TypeScript, and TailwindCSS."
+                  value={jobDraft.description}
+                  onChange={(event) =>
+                    setJobDraft((current) => ({
+                      ...current,
+                      description: event.target.value,
+                    }))
+                  }
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="text-[13px] font-medium text-slate-600">
-                    Salary range
+                    Location
                   </label>
-                  <Input className="mt-2" defaultValue="BTN 45,000 - 70,000" />
+                  <Input
+                    className="mt-2"
+                    value={jobDraft.location}
+                    onChange={(event) =>
+                      setJobDraft((current) => ({
+                        ...current,
+                        location: event.target.value,
+                      }))
+                    }
+                  />
                 </div>
                 <div>
                   <label className="text-[13px] font-medium text-slate-600">
                     Employment type
                   </label>
-                  <Input className="mt-2" defaultValue="Full-time" />
+                  <select
+                    className="mt-2 flex h-11 w-full rounded-lg border border-input bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                    value={jobDraft.employmentType}
+                    onChange={(event) =>
+                      setJobDraft((current) => ({
+                        ...current,
+                        employmentType: event.target.value,
+                      }))
+                    }
+                  >
+                    <option value="full_time">Full-time</option>
+                    <option value="part_time">Part-time</option>
+                    <option value="contract">Contract</option>
+                    <option value="internship">Internship</option>
+                  </select>
                 </div>
               </div>
               <div>
@@ -320,7 +400,7 @@ export function EmployerDashboard() {
                       addToast({
                         tone: "info",
                         title: "Skill Added",
-                        description: "UI Design was added to the mock job requirements.",
+                        description: "UI Design was added to the job requirements.",
                       });
                     }}
                     className="inline-flex items-center rounded-full border border-primary/20 px-3 py-1 text-xs font-semibold text-primary"
@@ -331,11 +411,11 @@ export function EmployerDashboard() {
                 </div>
               </div>
               <Button
+                disabled={dashboardJobMutation.isPending}
                 onClick={() =>
-                  addToast({
-                    tone: "success",
-                    title: "Job Draft Saved",
-                    description: "The AI matching inputs are ready for API integration.",
+                  dashboardJobMutation.mutate({
+                    ...jobDraft,
+                    requiredSkills: skills,
                   })
                 }
               >
@@ -343,7 +423,7 @@ export function EmployerDashboard() {
                   className="mr-2 h-4 w-4"
                   aria-hidden="true"
                 />
-                Save Job Draft
+                {dashboardJobMutation.isPending ? "Posting Job..." : "Post Job"}
               </Button>
             </CardContent>
           </Card>
@@ -358,53 +438,63 @@ export function EmployerDashboard() {
             <CardHeader>
               <CardTitle>Verification Queue</CardTitle>
               <CardDescription>
-                Mock credential verification status by candidate.
+                Verification status from matched candidate credentials.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Candidate</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Trust score</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {employerMock.verifications.map((verification) => (
-                    <TableRow
-                      key={`${verification.candidate}-${verification.credential}`}
-                    >
-                      <TableCell>
-                        <p className="font-medium text-slate-900">
-                          {verification.candidate}
-                        </p>
-                        <p className="text-[13px] text-slate-500">
-                          {verification.credential}
-                        </p>
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={verification.status} />
-                      </TableCell>
-                      <TableCell>{verification.date}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <span className="font-semibold text-slate-950">
-                            {verification.score}
-                          </span>
-                          <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className="h-full rounded-full bg-primary"
-                              style={{ width: `${verification.score}%` }}
-                            />
-                          </div>
-                        </div>
-                      </TableCell>
+              {matches.length > 0 ? (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Candidate</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Credentials</TableHead>
+                      <TableHead>Trust score</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {matches.slice(0, 5).map((candidate) => (
+                      <TableRow key={candidate.candidateId}>
+                        <TableCell>
+                          <p className="font-medium text-slate-900">
+                            {getCandidateDisplayName(candidate)}
+                          </p>
+                          <p className="text-[13px] text-slate-500">
+                            {candidate.hasApprovedConsent
+                              ? "Profile shared"
+                              : "Identity protected"}
+                          </p>
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={candidate.verificationStatus} />
+                        </TableCell>
+                        <TableCell>
+                          {candidate.credentialTitles.length}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <span className="font-semibold text-slate-950">
+                              {candidate.matchScore}
+                            </span>
+                            <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-primary"
+                                style={{ width: `${candidate.matchScore}%` }}
+                              />
+                            </div>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              ) : (
+                <EmptyState
+                  icon={ShieldCheck}
+                  title="No verification data"
+                  description="Matched candidates with credentials will appear here."
+                />
+              )}
             </CardContent>
           </Card>
         </DashboardSection>
@@ -446,9 +536,14 @@ export function EmployerDashboard() {
                 {modalCandidateName}
               </p>
               <p className="mt-1 text-sm text-slate-500">
-                {modalCandidate?.experience} experience with{" "}
-                {modalCandidate?.credentials} verified credentials.
+                {selectedCandidate?.profile?.email ?? "Email unavailable"} -{" "}
+                {selectedCandidate?.profile?.phone ?? "phone unavailable"}
               </p>
+              {selectedCandidate?.profile?.resumeSummary ? (
+                <p className="mt-3 text-sm leading-6 text-slate-600">
+                  {selectedCandidate.profile.resumeSummary}
+                </p>
+              ) : null}
             </div>
           ) : (
             <>
@@ -458,30 +553,22 @@ export function EmployerDashboard() {
                 </label>
                 <Textarea
                   className="mt-2"
-                  defaultValue={`Requesting profile access for ${selectedCandidate ?? "candidate"} after strong AI match and verified credential fit.`}
+                  value={accessReason}
+                  onChange={(event) => setAccessReason(event.target.value)}
                 />
               </div>
               <Button
+                disabled={!selectedCandidate || consentRequestMutation.isPending}
                 onClick={() => {
-                  if (selectedCandidate && modalCandidate) {
-                    requestAccess({
-                      candidateCode: selectedCandidate,
-                      employerName: "Bhutan Tech Solutions",
-                      requested: "Name, email, phone, resume summary, and credential portfolio",
-                      reason: `Requesting profile access for ${selectedCandidate} after strong AI match and verified credential fit.`,
-                    });
-                    addToast({
-                      tone: "success",
-                      title: "Access Request Sent",
-                      description: "The candidate will receive a consent request notification.",
-                    });
+                  if (selectedCandidate) {
+                    sendAccessRequest(selectedCandidate, accessReason);
                   }
-
-                  setSelectedCandidate(null);
                 }}
               >
                 <Send className="mr-2 h-4 w-4" aria-hidden="true" />
-                Send Access Request
+                {consentRequestMutation.isPending
+                  ? "Sending Request..."
+                  : "Send Access Request"}
               </Button>
             </>
           )}
@@ -497,6 +584,60 @@ export function EmployerDashboard() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+function EmployerConsentRequestsSection({
+  requests,
+  loading,
+  error,
+}: {
+  requests: ConsentRequest[];
+  loading: boolean;
+  error: string | null;
+}) {
+  return (
+    <DashboardSection
+      eyebrow="Consent"
+      title="Profile Access Requests"
+      description="Backend consent requests sent to candidates for profile visibility."
+    >
+      {error ? (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      ) : loading ? (
+        <p className="text-sm text-slate-500">Loading access requests...</p>
+      ) : requests.length > 0 ? (
+        <div className="grid gap-3">
+          {requests.map((request) => (
+            <Card key={request.id}>
+              <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <p className="font-semibold text-slate-950">
+                    {request.candidateName ?? "Candidate"}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {request.jobTitle ?? "Selected job"} -{" "}
+                    {request.message ?? "Profile access requested"}
+                  </p>
+                  <p className="mt-1 text-[13px] text-slate-500">
+                    Requested {new Date(request.requestedAt).toLocaleString()}
+                  </p>
+                </div>
+                <StatusBadge status={request.status} />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          icon={LockKeyhole}
+          title="No access requests"
+          description="Candidate profile access requests will appear here after they are sent."
+        />
+      )}
+    </DashboardSection>
   );
 }
 
@@ -701,9 +842,13 @@ function EmployerJobsSection({
 function EmployerMatchesSection({
   jobs,
   selectedJobId,
+  onRequestAccess,
+  requestingCandidateId,
 }: {
   jobs: Job[];
   selectedJobId: string | null;
+  onRequestAccess: (candidate: MatchedCandidate, job: Job) => void;
+  requestingCandidateId: string | null | undefined;
 }) {
   const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? jobs[0];
   const matchesQuery = useQuery({
@@ -742,7 +887,15 @@ function EmployerMatchesSection({
           ) : matches.length > 0 ? (
             <div className="grid gap-4 xl:grid-cols-3">
               {matches.map((candidate) => (
-                <AnonymizedCandidateCard key={candidate.candidateId} candidate={candidate} />
+                <AnonymizedCandidateCard
+                  key={candidate.candidateId}
+                  candidate={candidate}
+                  job={selectedJob}
+                  requesting={requestingCandidateId === candidate.candidateId}
+                  onRequestAccess={(matchedCandidate) =>
+                    onRequestAccess(matchedCandidate, selectedJob)
+                  }
+                />
               ))}
             </div>
           ) : (
@@ -758,18 +911,32 @@ function EmployerMatchesSection({
   );
 }
 
-function AnonymizedCandidateCard({ candidate }: { candidate: MatchedCandidate }) {
+function AnonymizedCandidateCard({
+  candidate,
+  job,
+  requesting,
+  onRequestAccess,
+}: {
+  candidate: MatchedCandidate;
+  job: Job | null;
+  requesting?: boolean;
+  onRequestAccess?: (candidate: MatchedCandidate) => void;
+}) {
+  const hasConsent = candidate.hasConsent || candidate.hasApprovedConsent;
+  const requestSent = candidate.consentStatus === "pending";
+  const credentialTitles = uniqueStrings(candidate.credentialTitles);
+
   return (
     <Card>
       <CardContent className="grid gap-5 p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-lg font-semibold text-slate-950">
-              {candidate.displayCode ?? candidate.anonymousDisplayCode}
+              {getCandidateDisplayName(candidate)}
             </p>
             <p className="mt-1 text-sm text-slate-500">
-              {candidate.credentialTitles.length} verified credential
-              {candidate.credentialTitles.length === 1 ? "" : "s"}
+              {credentialTitles.length} verified credential
+              {credentialTitles.length === 1 ? "" : "s"}
             </p>
           </div>
           <div className="rounded-2xl bg-slate-100 px-3 py-2 text-center">
@@ -781,11 +948,19 @@ function AnonymizedCandidateCard({ candidate }: { candidate: MatchedCandidate })
         </div>
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <LockKeyhole className="h-4 w-4 text-primary" aria-hidden="true" />
-            Identity protected before consent
+            {hasConsent ? (
+              <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+            ) : (
+              <LockKeyhole className="h-4 w-4 text-primary" aria-hidden="true" />
+            )}
+            {hasConsent ? "Consent approved" : "Identity protected before consent"}
           </div>
           <p className="mt-2 text-sm text-slate-500">
-            Name, NDI ID, email, phone, and resume path are hidden.
+            {hasConsent
+              ? `${candidate.profile?.email ?? "Email unavailable"} - ${
+                  candidate.profile?.phone ?? "phone unavailable"
+                }`
+              : "Name, NDI ID, email, phone, and resume path are hidden."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -796,16 +971,46 @@ function AnonymizedCandidateCard({ candidate }: { candidate: MatchedCandidate })
           ))}
         </div>
         <div className="grid gap-2">
-          {candidate.credentialTitles.map((title) => (
+          {credentialTitles.map((title) => (
             <div key={title} className="text-sm text-slate-600">
               {title}
             </div>
           ))}
         </div>
         <StatusBadge
-          status={candidate.hasConsent || candidate.hasApprovedConsent ? "approved" : "pending"}
-          label={candidate.hasConsent || candidate.hasApprovedConsent ? "Consent approved" : "No consent"}
+          status={
+            hasConsent
+              ? "approved"
+              : candidate.consentStatus === "rejected"
+                ? "rejected"
+                : "pending"
+          }
+          label={
+            hasConsent
+              ? "Consent approved"
+              : requestSent
+                ? "Awaiting consent"
+                : candidate.consentStatus === "rejected"
+                  ? "Consent rejected"
+                  : "No consent"
+          }
         />
+        {onRequestAccess ? (
+          <Button
+            variant={hasConsent || requestSent ? "outline" : "default"}
+            disabled={!job || requestSent || requesting}
+            onClick={() => onRequestAccess(candidate)}
+          >
+            <ShieldCheck className="mr-2 h-4 w-4" aria-hidden="true" />
+            {hasConsent
+              ? "Profile Shared"
+              : requestSent
+                ? "Awaiting Consent"
+                : requesting
+                  ? "Sending Request..."
+                  : "Request Access"}
+          </Button>
+        ) : null}
       </CardContent>
     </Card>
   );

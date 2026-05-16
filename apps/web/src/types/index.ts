@@ -63,6 +63,8 @@ export type User = {
   role: Role;
   status: UserStatus;
   organization?: string;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type AuthResponse = {
@@ -228,8 +230,13 @@ export type NdiCredentialClaimSession = {
 export type ConsentRequest = {
   id: string;
   employerId: string;
+  employerName?: string | null;
   candidateId: string;
+  candidateName?: string | null;
+  candidateNdiId?: string | null;
   jobId: string;
+  jobTitle?: string | null;
+  jobCompany?: string | null;
   requestType: string;
   message: string | null;
   status: ConsentStatus;

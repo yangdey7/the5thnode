@@ -61,7 +61,7 @@ Use `Authorization: Bearer <token>` for every route below unless noted.
 
 ### Resumes
 
-- `POST /api/resumes/upload` uploads a candidate resume PDF as multipart form data with field name `resume`.
+- `POST /api/resumes/upload` uploads a candidate resume PDF as multipart form data with field name `file`.
 - `GET /api/resumes/me` lists the logged-in candidate's resumes.
 - `GET /api/resumes/:id` returns a resume when the requester is allowed to view it.
 

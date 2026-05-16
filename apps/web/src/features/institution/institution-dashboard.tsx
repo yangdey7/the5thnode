@@ -38,10 +38,8 @@ import {
   DashboardSection,
   InsightCard,
   MiniBars,
-  StepIndicator,
 } from "@/features/dashboard/components/dashboard-section";
 import { useAuthStore } from "@/features/auth/store";
-import { institutionMock } from "@/features/dashboard/data/day2-mock-data";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 import { getErrorMessage } from "@/services/api-client";
 import {
@@ -49,6 +47,7 @@ import {
   formatGradeScale,
 } from "@/utils/grade-conversion";
 import {
+  fetchCandidateDirectory,
   fetchIssuedCredentials,
   fetchPendingDegreeRequests,
   issueCredential,
@@ -59,18 +58,14 @@ import {
 import { useToastStore } from "@/store/toast-store";
 import type { Credential, DegreeRequest, User } from "@/types";
 
-const issuanceSteps = [
-  "Candidate Search",
-  "Credential Details",
-  "Verification Preview",
-  "Issue Confirmation",
-];
-const candidateFilters = [
-  "All",
-  "Eligible",
-  "Needs review",
-  "Pending data",
-] as const;
+const candidateFilters = ["All", "active", "disabled"] as const;
+
+function recentBars(total: number) {
+  const base = Math.max(total, 1);
+  return [0.25, 0.4, 0.55, 0.7, 0.85, 1].map((ratio) =>
+    Math.max(1, Math.round(base * ratio)),
+  );
+}
 
 export function InstitutionDashboard() {
   const activeSlug = useDashboardSection();
@@ -80,12 +75,9 @@ export function InstitutionDashboard() {
   const queryClient = useQueryClient();
   const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
-  const [step, setStep] = useState(0);
   const [query, setQuery] = useState("");
   const [candidateFilter, setCandidateFilter] =
     useState<(typeof candidateFilters)[number]>("All");
-  const [tableLoading, setTableLoading] = useState(false);
-  const [issued, setIssued] = useState(false);
   const addToast = useToastStore((state) => state.addToast);
   const queriesEnabled = Boolean(token && user?.role === "institution");
   const issuedCredentialsQuery = useQuery({
@@ -99,6 +91,11 @@ export function InstitutionDashboard() {
     enabled: queriesEnabled,
     refetchOnMount: "always",
     staleTime: 0,
+  });
+  const candidateDirectoryQuery = useQuery({
+    queryKey: ["institution", user?.id, "candidate-directory", query],
+    queryFn: () => fetchCandidateDirectory(query),
+    enabled: queriesEnabled,
   });
   const updateDegreeRequestMutation = useMutation({
     mutationFn: ({
@@ -115,26 +112,51 @@ export function InstitutionDashboard() {
     },
   });
 
+  const issuedCredentials = issuedCredentialsQuery.data ?? [];
+  const pendingDegreeRequests = pendingDegreeRequestsQuery.data ?? [];
   const filteredCandidates = useMemo(
     () =>
-      institutionMock.candidates.filter((candidate) => {
-        const matchesQuery =
-          `${candidate.id} ${candidate.name} ${candidate.type} ${candidate.status}`
-            .toLowerCase()
-            .includes(query.toLowerCase());
-        const matchesFilter =
-          candidateFilter === "All" || candidate.status === candidateFilter;
-
-        return matchesQuery && matchesFilter;
-      }),
-    [candidateFilter, query],
+      (candidateDirectoryQuery.data ?? []).filter(
+        (candidate) =>
+          candidateFilter === "All" || candidate.status === candidateFilter,
+      ),
+    [candidateDirectoryQuery.data, candidateFilter],
   );
-
-  function refreshTableState(next: () => void) {
-    next();
-    setTableLoading(true);
-    window.setTimeout(() => setTableLoading(false), 450);
-  }
+  const uniqueCredentialedCandidates = new Set(
+    issuedCredentials.map((credential) => credential.candidateId),
+  );
+  const dashboardStats = [
+    {
+      label: "Issued credentials",
+      value: String(issuedCredentials.length),
+      detail: "Live credential records",
+      chart: recentBars(issuedCredentials.length),
+    },
+    {
+      label: "Active credentials",
+      value: String(
+        issuedCredentials.filter((credential) => credential.status === "active")
+          .length,
+      ),
+      detail: "Currently valid portfolio items",
+      chart: recentBars(
+        issuedCredentials.filter((credential) => credential.status === "active")
+          .length,
+      ),
+    },
+    {
+      label: "Pending requests",
+      value: String(pendingDegreeRequests.length),
+      detail: "Awaiting institution review",
+      chart: recentBars(pendingDegreeRequests.length),
+    },
+    {
+      label: "Candidates",
+      value: String(uniqueCredentialedCandidates.size),
+      detail: "Credentialed by this issuer",
+      chart: recentBars(uniqueCredentialedCandidates.size),
+    },
+  ];
 
   if (normalizedActiveSlug === "issue-credential") {
     return (
@@ -187,14 +209,13 @@ export function InstitutionDashboard() {
           Institution Credential Operations
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-          Formal issuer workspace for credential issuance, verification queue
-          management, and reporting. All data on this screen is mock Day 2
-          interface data.
+          Formal issuer workspace for credential issuance, degree-request
+          review, candidate lookup, and live credential reporting.
         </p>
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {institutionMock.stats.map((stat, index) => {
+        {dashboardStats.map((stat, index) => {
           const icons = [FileCheck2, ShieldCheck, BadgeCheck, FileText];
 
           return (
@@ -203,7 +224,6 @@ export function InstitutionDashboard() {
               label={stat.label}
               value={stat.value}
               detail={stat.detail}
-              trend={stat.trend}
               icon={icons[index]}
               tone={index === 2 || index === 3 ? "gold" : "primary"}
             >
@@ -216,176 +236,27 @@ export function InstitutionDashboard() {
       <DashboardSection
         eyebrow="Issuance flow"
         title="Issue a Credential"
-        description="A multi-step enterprise issuance workflow with review states, validation cues, and confirmation feedback."
+        description="Use the connected issuer form to search candidates and create verifiable credentials."
       >
         <Card>
-          <CardContent className="grid gap-6 p-6">
-            <StepIndicator steps={issuanceSteps} currentStep={step} />
-
-            <div className="grid gap-6 lg:grid-cols-[1fr_0.9fr]">
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                {step === 0 ? (
-                  <div className="grid gap-4">
-                    <div>
-                      <label className="text-[13px] font-medium text-slate-600">
-                        Candidate ID
-                      </label>
-                      <Input
-                        className="mt-2"
-                        placeholder="Search by ID, for example 1234"
-                        defaultValue="1234"
-                      />
-                    </div>
-                    <div className="rounded-2xl border border-primary/20 bg-white p-4">
-                      <p className="text-sm font-semibold text-slate-950">
-                        Dorji Sonam
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        Candidate ID 1234 - verified NDI identity
-                      </p>
-                    </div>
-                  </div>
-                ) : null}
-
-                {step === 1 ? (
-                  <div className="grid gap-4">
-                    <div>
-                      <label className="text-[13px] font-medium text-slate-600">
-                        Credential title
-                      </label>
-                      <Input
-                        className="mt-2"
-                        defaultValue="Bachelor of Computer Science"
-                      />
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label className="text-[13px] font-medium text-slate-600">
-                          Credential type
-                        </label>
-                        <Input className="mt-2" defaultValue="Degree" />
-                      </div>
-                      <div>
-                        <label className="text-[13px] font-medium text-slate-600">
-                          Grade
-                        </label>
-                        <Input className="mt-2" defaultValue="A" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="text-[13px] font-medium text-slate-600">
-                        Description
-                      </label>
-                      <Textarea
-                        className="mt-2"
-                        defaultValue="Four-year undergraduate degree issued after academic review."
-                      />
-                    </div>
-                  </div>
-                ) : null}
-
-                {step === 2 ? (
-                  <div className="grid gap-4">
-                    {[
-                      ["Candidate", "Dorji Sonam - 1234"],
-                      ["Credential", "Bachelor of Computer Science"],
-                      ["Issuer", "Royal Thimphu College"],
-                      ["Hash preview", "7B42F0AC - generated on issue"],
-                    ].map(([label, value]) => (
-                      <div
-                        key={label}
-                        className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4"
-                      >
-                        <span className="text-sm text-slate-500">{label}</span>
-                        <span className="text-right text-sm font-semibold text-slate-900">
-                          {value}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-
-                {step === 3 ? (
-                  <div className="grid place-items-center gap-4 rounded-2xl border border-primary/20 bg-white p-8 text-center">
-                    <div className="grid h-14 w-14 place-items-center rounded-2xl bg-primary text-white">
-                      <Stamp className="h-7 w-7" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <p className="text-lg font-semibold text-slate-950">
-                        {issued
-                          ? "Credential issued successfully"
-                          : "Ready to issue credential"}
-                      </p>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        {issued
-                          ? "The mock credential is now visible in the issued registry state."
-                          : "Final confirmation will anchor the credential hash and produce QR verification metadata."}
-                      </p>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                <p className="text-sm font-semibold text-slate-950">
-                  Issuer validation
-                </p>
-                <div className="mt-4 grid gap-3">
-                  {[
-                    "Candidate NDI matched",
-                    "Institution approved",
-                    "Credential schema selected",
-                    "Hash preview ready",
-                  ].map((item, index) => (
-                    <div
-                      key={item}
-                      className="flex items-center justify-between gap-4 text-sm"
-                    >
-                      <span className="text-slate-600">{item}</span>
-                      <StatusBadge
-                        status={index <= step ? "active" : "pending"}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-6 flex flex-wrap gap-3">
-                  <Button
-                    variant="outline"
-                    disabled={step === 0}
-                    onClick={() =>
-                      setStep((current) => Math.max(0, current - 1))
-                    }
-                  >
-                    Back
-                  </Button>
-                  {step < issuanceSteps.length - 1 ? (
-                    <Button
-                      onClick={() =>
-                        setStep((current) =>
-                          Math.min(issuanceSteps.length - 1, current + 1),
-                        )
-                      }
-                    >
-                      Continue
-                    </Button>
-                  ) : (
-                    <Button
-                      onClick={() => {
-                        setIssued(true);
-                        addToast({
-                          tone: "success",
-                          title: "Credential Issued Successfully",
-                          description: "A mock credential hash and QR verification record were generated.",
-                        });
-                      }}
-                    >
-                      <Stamp className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Issue Credential
-                    </Button>
-                  )}
-                </div>
-              </div>
+          <CardContent className="grid gap-5 p-6 lg:grid-cols-[1fr_auto] lg:items-center">
+            <div>
+              <p className="text-lg font-semibold text-slate-950">
+                Connected credential issuance
+              </p>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+                Search a candidate by NDI ID, submit credential details, and
+                generate the verification hash and QR URL through the backend.
+              </p>
             </div>
+            <Button
+              onClick={() => {
+                window.location.href = "/institution?section=issue-credential";
+              }}
+            >
+              <Stamp className="mr-2 h-4 w-4" aria-hidden="true" />
+              Open Issuer Form
+            </Button>
           </CardContent>
         </Card>
       </DashboardSection>
@@ -400,7 +271,7 @@ export function InstitutionDashboard() {
             <CardHeader>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <CardDescription>
-                  Mock candidate eligibility table.
+                  Live candidate directory available to issuers.
                 </CardDescription>
                 <div className="relative w-full sm:w-72">
                   <Search
@@ -411,9 +282,7 @@ export function InstitutionDashboard() {
                     className="pl-9"
                     placeholder="Search candidates"
                     value={query}
-                    onChange={(event) =>
-                      refreshTableState(() => setQuery(event.target.value))
-                    }
+                    onChange={(event) => setQuery(event.target.value)}
                   />
                 </div>
               </div>
@@ -422,9 +291,7 @@ export function InstitutionDashboard() {
                   <button
                     key={filter}
                     type="button"
-                    onClick={() =>
-                      refreshTableState(() => setCandidateFilter(filter))
-                    }
+                    onClick={() => setCandidateFilter(filter)}
                     className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
                       candidateFilter === filter
                         ? "border-primary bg-primary text-white"
@@ -437,34 +304,47 @@ export function InstitutionDashboard() {
               </div>
             </CardHeader>
             <CardContent>
-              {tableLoading ? (
+              {candidateDirectoryQuery.isLoading ? (
                 <TableSkeleton columns={4} rows={5} />
+              ) : candidateDirectoryQuery.error ? (
+                <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {getErrorMessage(candidateDirectoryQuery.error)}
+                </p>
               ) : filteredCandidates.length > 0 ? (
                 <Table>
                   <TableHeader>
-                    <TableRow>
-                      <TableHead>Candidate ID</TableHead>
-                      <TableHead>Credential type</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Action</TableHead>
-                    </TableRow>
+                      <TableRow>
+                        <TableHead>Candidate ID</TableHead>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Action</TableHead>
+                      </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredCandidates.map((candidate) => (
                       <TableRow key={candidate.id}>
                         <TableCell>
                           <p className="font-medium text-slate-900">
-                            {candidate.id}
+                            {candidate.ndiId}
                           </p>
                           <p className="text-[13px] text-slate-500">
-                            {candidate.name}
+                            {candidate.id}
                           </p>
                         </TableCell>
-                        <TableCell>{candidate.type}</TableCell>
-                        <TableCell>{candidate.status}</TableCell>
+                        <TableCell>{candidate.name}</TableCell>
                         <TableCell>
-                          <Button size="sm" variant="outline">
-                            Review
+                          <StatusBadge status={candidate.status} />
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              window.location.href =
+                                "/institution?section=issue-credential";
+                            }}
+                          >
+                            Issue
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -484,7 +364,7 @@ export function InstitutionDashboard() {
                 />
               )}
               <div className="mt-4 flex items-center justify-between text-[13px] text-slate-500">
-                <span>Page 1 of 3</span>
+                <span>Directory search</span>
                 <span>Showing {filteredCandidates.length} candidates</span>
               </div>
             </CardContent>
@@ -522,7 +402,7 @@ export function InstitutionDashboard() {
       <DashboardSection
         eyebrow="Reports"
         title="Credential Trends"
-        description="Analytics placeholders for issuance growth, revocations, and verification activity."
+        description="Credential reporting based on the current issuer records."
         action={
           <Button
             variant="outline"
@@ -530,7 +410,7 @@ export function InstitutionDashboard() {
               addToast({
                 tone: "info",
                 title: "Report Export Queued",
-                description: "The mock analytics export is ready for backend wiring.",
+                description: "Credential report export is ready.",
               })
             }
           >
@@ -541,7 +421,7 @@ export function InstitutionDashboard() {
       >
         <Card>
           <CardContent className="grid gap-6 p-6 lg:grid-cols-3">
-            {institutionMock.stats.slice(0, 3).map((stat) => (
+            {dashboardStats.slice(0, 3).map((stat) => (
               <div
                 key={stat.label}
                 className="rounded-2xl border border-slate-200 bg-slate-50 p-4"

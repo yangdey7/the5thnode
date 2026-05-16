@@ -19,7 +19,7 @@ adminRouter.get(
   "/users",
   asyncHandler(async (_req, res) => {
     const rows = await db.select().from(users).orderBy(desc(users.createdAt));
-    res.json({ users: rows });
+    res.json({ data: rows, error: null, users: rows });
   }),
 );
 
@@ -37,7 +37,7 @@ adminRouter.patch(
       throw new ApiError(404, "User not found", "user_not_found");
     }
 
-    res.json({ user });
+    res.json({ data: user, error: null, user });
   }),
 );
 
@@ -48,7 +48,7 @@ adminRouter.get(
       .select()
       .from(institutions)
       .orderBy(desc(institutions.createdAt));
-    res.json({ institutions: rows });
+    res.json({ data: rows, error: null, institutions: rows });
   }),
 );
 
@@ -65,7 +65,24 @@ adminRouter.post(
       throw new ApiError(404, "Institution not found", "institution_not_found");
     }
 
-    res.json({ institution });
+    res.json({ data: institution, error: null, institution });
+  }),
+);
+
+adminRouter.post(
+  "/institutions/:id/reject",
+  asyncHandler(async (req, res) => {
+    const [institution] = await db
+      .update(institutions)
+      .set({ status: "rejected", updatedAt: new Date() })
+      .where(eq(institutions.id, req.params.id))
+      .returning();
+
+    if (!institution) {
+      throw new ApiError(404, "Institution not found", "institution_not_found");
+    }
+
+    res.json({ data: institution, error: null, institution });
   }),
 );
 
@@ -77,6 +94,6 @@ adminRouter.get(
       .from(verificationLogs)
       .orderBy(desc(verificationLogs.createdAt));
 
-    res.json({ verificationLogs: logs });
+    res.json({ data: logs, error: null, verificationLogs: logs });
   }),
 );

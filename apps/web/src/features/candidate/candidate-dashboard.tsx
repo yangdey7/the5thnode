@@ -27,7 +27,6 @@ import {
   ProgressBar,
   ProgressRing,
 } from "@/features/dashboard/components/dashboard-section";
-import { candidateMock } from "@/features/dashboard/data/day2-mock-data";
 import { Button } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -44,7 +43,6 @@ import { getNavItem } from "@/constants/navigation";
 import { useAuthStore } from "@/features/auth/store";
 import { useDashboardSection } from "@/hooks/use-dashboard-section";
 import { getErrorMessage } from "@/services/api-client";
-import { useConsentStore } from "@/store/consent-store";
 import { useToastStore } from "@/store/toast-store";
 import {
   convertGradeToPercentagePreview,
@@ -55,19 +53,23 @@ import {
 } from "@/utils/grade-conversion";
 import {
   applyToJob,
+  approveConsentRequest,
   createDegreeRequest,
   fetchCandidateJobMatches,
+  fetchMyConsentRequests,
   fetchMyDegreeRequests,
   fetchMyApplications,
   fetchMyCredentials,
   fetchDegreeRequestNdiClaimSession,
   fetchMyResumes,
+  rejectConsentRequest,
   startDegreeRequestNdiClaim,
   uploadResume,
   type CreateDegreeRequestInput,
 } from "@/services/phase2-service";
 import type {
   ApplicationWithJob,
+  ConsentRequest,
   Credential,
   DegreeRequest,
   MatchedJob,
@@ -81,7 +83,7 @@ type LocalResume = {
   parsedAt: string;
 };
 
-const acceptedResumeTypes = [".pdf", ".doc", ".docx"];
+const acceptedResumeTypes = [".pdf"];
 const maxResumeSize = 5 * 1024 * 1024;
 
 function formatFileSize(size: number) {
@@ -92,18 +94,37 @@ function formatFileSize(size: number) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatConsentTime(value: string | null) {
+  if (!value) {
+    return "Time unavailable";
+  }
+
+  return new Date(value).toLocaleString();
+}
+
+function getConsentEmployerName(request: ConsentRequest) {
+  return request.employerName ?? request.jobCompany ?? "Employer";
+}
+
+function getConsentRequestedFields(request: ConsentRequest) {
+  const jobContext = request.jobTitle ? ` for ${request.jobTitle}` : "";
+
+  return `Profile, resume summary, contact details, and credential portfolio${jobContext}.`;
+}
+
+function getConsentReason(request: ConsentRequest) {
+  return (
+    request.message ??
+    "The employer requested access after reviewing anonymized matching signals."
+  );
+}
+
 export function CandidateDashboard() {
   const activeSlug = useDashboardSection();
   const navItem = getNavItem("candidate", activeSlug);
   const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
   const queryClient = useQueryClient();
-  const {
-    requests: consentRequests,
-    approveRequest,
-    rejectRequest,
-    restoreDemoRequests,
-  } = useConsentStore();
   const addToast = useToastStore((state) => state.addToast);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [resumeModalOpen, setResumeModalOpen] = useState(false);
@@ -116,12 +137,6 @@ export function CandidateDashboard() {
   const [ndiClaimSession, setNdiClaimSession] =
     useState<NdiCredentialClaimSession | null>(null);
   const [ndiClaimError, setNdiClaimError] = useState<string | null>(null);
-  const pendingRequests = consentRequests.filter(
-    (request) => request.status === "pending",
-  );
-  const completedRequests = consentRequests.filter(
-    (request) => request.status !== "pending",
-  );
   const queriesEnabled = Boolean(token);
   const resumesQuery = useQuery({
     queryKey: ["candidate", "resumes"],
@@ -146,6 +161,11 @@ export function CandidateDashboard() {
   const degreeRequestsQuery = useQuery({
     queryKey: ["candidate", "degree-requests"],
     queryFn: fetchMyDegreeRequests,
+    enabled: queriesEnabled,
+  });
+  const consentRequestsQuery = useQuery({
+    queryKey: ["candidate", "consent-requests"],
+    queryFn: fetchMyConsentRequests,
     enabled: queriesEnabled,
   });
   const resumeUpload = useMutation({
@@ -180,11 +200,37 @@ export function CandidateDashboard() {
     },
     onError: (error) => setNdiClaimError(getErrorMessage(error)),
   });
+  const approveConsentMutation = useMutation({
+    mutationFn: approveConsentRequest,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["candidate", "consent-requests"],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ["candidate", "matched-jobs"],
+      });
+    },
+  });
+  const rejectConsentMutation = useMutation({
+    mutationFn: rejectConsentRequest,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["candidate", "consent-requests"],
+      });
+    },
+  });
   const resumes = resumesQuery.data ?? [];
   const credentials = credentialsQuery.data ?? [];
   const matchedJobs = matchedJobsQuery.data ?? [];
   const applications = applicationsQuery.data ?? [];
   const degreeRequests = degreeRequestsQuery.data ?? [];
+  const consentRequests = consentRequestsQuery.data ?? [];
+  const pendingRequests = consentRequests.filter(
+    (request) => request.status === "pending",
+  );
+  const completedRequests = consentRequests.filter(
+    (request) => request.status !== "pending",
+  );
   const appliedJobIds = new Set(
     applications.map((row) => row.application.jobId),
   );
@@ -193,10 +239,25 @@ export function CandidateDashboard() {
     (request) => request.status === "approved",
   );
   const resumeStatusLabel = uploadedResume
-    ? `${uploadedResume.fileName} parsed locally`
+    ? `${uploadedResume.fileName} uploaded for matching`
     : latestResume
       ? `Parsed ${new Date(latestResume.createdAt).toLocaleDateString()}`
-      : candidateMock.profile.resumeStatus;
+      : "No resume uploaded";
+  const profileCompletion = Math.min(
+    100,
+    40 +
+      (latestResume ? 25 : 0) +
+      (credentials.length > 0 ? 25 : 0) +
+      (applications.length > 0 ? 10 : 0),
+  );
+  const credentialStrength = Math.min(100, credentials.length * 30);
+  const resumeClarity = latestResume ? 94 : 0;
+  const consentReadiness =
+    consentRequests.length > 0
+      ? Math.round(
+          (completedRequests.length / consentRequests.length) * 100,
+        )
+      : 0;
 
   function handleResumeFile(file: File | null) {
     if (!file) {
@@ -217,7 +278,7 @@ export function CandidateDashboard() {
     );
 
     if (!isAccepted) {
-      setResumeError("Upload a PDF, DOC, or DOCX resume.");
+      setResumeError("Upload a PDF resume.");
       setSelectedResume(null);
       setUploadProgress(0);
       return;
@@ -235,7 +296,7 @@ export function CandidateDashboard() {
     setUploadProgress(35);
   }
 
-  function parseResumeLocally() {
+  async function uploadSelectedResume() {
     if (!selectedResume) {
       setResumeError("Choose a resume file first.");
       return;
@@ -244,43 +305,74 @@ export function CandidateDashboard() {
     setIsParsingResume(true);
     setUploadProgress(70);
 
-    window.setTimeout(() => {
+    try {
+      const resume = await resumeUpload.mutateAsync(selectedResume);
       const parsedResume = {
         fileName: selectedResume.name,
         fileSize: formatFileSize(selectedResume.size),
         parsedAt: new Intl.DateTimeFormat("en", {
           hour: "2-digit",
           minute: "2-digit",
-        }).format(new Date()),
+        }).format(new Date(resume.createdAt)),
       };
 
       setUploadedResume(parsedResume);
       setUploadProgress(100);
-      setIsParsingResume(false);
+      setSelectedResume(null);
       setResumeModalOpen(false);
       addToast({
         tone: "success",
         title: "Resume Uploaded",
-        description: `${parsedResume.fileName} was parsed locally for the demo.`,
+        description: `${parsedResume.fileName} was uploaded and parsed for matching.`,
       });
-    }, 700);
+    } catch (error) {
+      const message = getErrorMessage(error);
+      setResumeError(message);
+      addToast({
+        tone: "error",
+        title: "Resume Upload Failed",
+        description: message,
+      });
+    } finally {
+      setIsParsingResume(false);
+    }
   }
 
   function approveConsent(id: string, employerName: string) {
-    approveRequest(id);
-    addToast({
-      tone: "success",
-      title: "Consent Approved",
-      description: `${employerName} can now view the approved profile details.`,
+    approveConsentMutation.mutate(id, {
+      onSuccess: () => {
+        addToast({
+          tone: "success",
+          title: "Consent Approved",
+          description: `${employerName} can now view the approved profile details.`,
+        });
+      },
+      onError: (error) => {
+        addToast({
+          tone: "error",
+          title: "Consent Approval Failed",
+          description: getErrorMessage(error),
+        });
+      },
     });
   }
 
   function rejectConsent(id: string, employerName: string) {
-    rejectRequest(id);
-    addToast({
-      tone: "info",
-      title: "Consent Rejected",
-      description: `${employerName} will continue seeing anonymized candidate data only.`,
+    rejectConsentMutation.mutate(id, {
+      onSuccess: () => {
+        addToast({
+          tone: "info",
+          title: "Consent Rejected",
+          description: `${employerName} will continue seeing anonymized candidate data only.`,
+        });
+      },
+      onError: (error) => {
+        addToast({
+          tone: "error",
+          title: "Consent Rejection Failed",
+          description: getErrorMessage(error),
+        });
+      },
     });
   }
 
@@ -419,17 +511,16 @@ export function CandidateDashboard() {
                 {navItem.label}
               </Badge>
               <h2 className="mt-4 text-3xl font-bold tracking-tight text-slate-950">
-                {user?.name ?? candidateMock.profile.name}
+                {user?.name ?? "Candidate Profile"}
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-500">
-                {candidateMock.profile.role} based in{" "}
-                {candidateMock.profile.location}. AI-ready profile with verified
-                credentials and candidate-controlled sharing.
+                Candidate workspace for verified credentials, resume-based job
+                matching, and candidate-controlled profile sharing.
               </p>
               <div className="mt-5 flex flex-wrap gap-3">
                 <Badge variant="verified" className="gap-1.5">
                   <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  {candidateMock.profile.verification}
+                  {user?.status === "active" ? "Verified identity" : "Account pending"}
                 </Badge>
                 <Badge variant="outline" className="gap-1.5">
                   <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -482,7 +573,7 @@ export function CandidateDashboard() {
             </div>
             <div className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
               <ProgressRing
-                value={uploadedResume ? 94 : candidateMock.profile.completion}
+                value={profileCompletion}
                 label="Profile completion"
               />
             </div>
@@ -498,9 +589,9 @@ export function CandidateDashboard() {
           </CardHeader>
           <CardContent className="grid gap-4">
             {[
-              ["Credential strength", 92],
-              ["Resume clarity", uploadedResume ? 94 : 86],
-              ["Consent readiness", 78],
+              ["Credential strength", credentialStrength],
+              ["Resume clarity", resumeClarity],
+              ["Consent readiness", consentReadiness],
             ].map(([label, value]) => (
               <ProgressBar
                 key={label}
@@ -568,172 +659,166 @@ export function CandidateDashboard() {
         title="Verified Credentials"
         description="Modern credential cards with QR verification status, lifecycle chips, and clear issuer context."
       >
-        <div className="grid gap-4 lg:grid-cols-3">
-          {(credentials.length > 0
-            ? credentials.map((credential) => ({
-                id: credential.id,
-                title: credential.title,
-                institution: credential.institutionName ?? "Verified issuer",
-                issued: new Date(credential.issuedAt).toLocaleDateString(),
-                expires: credential.expiresAt
-                  ? new Date(credential.expiresAt).toLocaleDateString()
-                  : "No expiry",
-                status: credential.status,
-                qr: "QR verified",
-              }))
-            : candidateMock.credentials
-                .map((credential, index) => ({
-                  ...credential,
-                  id: `${credential.title}-${credential.institution}-${index}`,
-                }))
-          ).map((credential) => (
-            <Card
-              key={credential.id}
-              className="group transition duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10"
-            >
-              <CardContent className="grid h-full gap-5 p-6">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-lg font-semibold text-slate-950">
-                      {credential.title}
-                    </p>
-                    <p className="mt-2 text-sm text-slate-500">
-                      {credential.institution}
-                    </p>
+        {credentials.length > 0 ? (
+          <div className="grid gap-4 lg:grid-cols-3">
+            {credentials.map((credential) => (
+              <Card
+                key={credential.id}
+                className="group transition duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10"
+              >
+                <CardContent className="grid h-full gap-5 p-6">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-lg font-semibold text-slate-950">
+                        {credential.title}
+                      </p>
+                      <p className="mt-2 text-sm text-slate-500">
+                        {credential.institutionName ?? "Verified issuer"}
+                      </p>
+                    </div>
+                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#5ED8A5]/30 bg-[#5ED8A5]/10 text-[#5ED8A5] shadow-sm">
+                      <QrCode className="h-5 w-5" aria-hidden="true" />
+                    </div>
                   </div>
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#5ED8A5]/30 bg-[#5ED8A5]/10 text-[#5ED8A5] shadow-sm">
-                    <QrCode className="h-5 w-5" aria-hidden="true" />
+                  <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                    <div className="flex justify-between gap-4">
+                      <span className="text-slate-500">Issued</span>
+                      <span className="font-medium text-slate-900">
+                        {new Date(credential.issuedAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-4">
+                      <span className="text-slate-500">Expires</span>
+                      <span className="font-medium text-slate-900">
+                        {credential.expiresAt
+                          ? new Date(credential.expiresAt).toLocaleDateString()
+                          : "No expiry"}
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
-                  <div className="flex justify-between gap-4">
-                    <span className="text-slate-500">Issued</span>
-                    <span className="font-medium text-slate-900">
-                      {credential.issued}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <StatusBadge status={credential.status} />
+                    <Badge variant="verified" className="gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      QR verified
+                    </Badge>
                   </div>
-                  <div className="flex justify-between gap-4">
-                    <span className="text-slate-500">Expires</span>
-                    <span className="font-medium text-slate-900">
-                      {credential.expires}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <StatusBadge status={credential.status} />
-                  <Badge variant="verified" className="gap-1.5">
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    {credential.qr}
-                  </Badge>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={BadgeCheck}
+            title="No credentials yet"
+            description="Issued credentials from institutions will appear here."
+          />
+        )}
       </DashboardSection>
 
       <DashboardSection
         eyebrow="AI matching"
         title="Recommended Jobs"
-        description="Mock AI recommendations based on parsed resume skills, verified credentials, and compatibility signals."
+        description="AI recommendations based on parsed resume skills, verified credentials, and compatibility signals."
       >
-        <div className="grid gap-4 xl:grid-cols-3">
-          {(matchedJobs.length > 0
-            ? matchedJobs.map((match) => ({
-                id: match.job.id,
-                jobId: match.job.id,
-                title: match.job.title,
-                employer: match.job.company,
-                match: match.matchScore,
-                skills: [...match.requiredSkillMatches, ...match.preferredSkillMatches],
-                indicators: [
-                  `${match.requiredSkillMatches.length} required skills matched`,
-                  `${match.preferredSkillMatches.length} preferred skills matched`,
-                ],
-              }))
-            : candidateMock.matches.map((match, index) => ({
-                ...match,
-                id: `${match.title}-${match.employer}-${index}`,
-                jobId: null,
-              }))
-          ).map((match) => (
-            <Card
-              key={match.id}
-              className="transition duration-200 hover:-translate-y-0.5 hover:shadow-lg"
-            >
-              <CardContent className="grid gap-5 p-6">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-lg font-semibold text-slate-950">
-                      {match.title}
-                    </p>
-                    <p className="mt-1 text-sm text-slate-500">
-                      {match.employer}
-                    </p>
-                  </div>
-                  <div className="rounded-2xl bg-slate-100 px-3 py-2 text-center">
-                    <p className="text-xl font-bold text-primary">
-                      {match.match}%
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-500">
-                      match
-                    </p>
-                  </div>
-                </div>
-                <ProgressBar value={match.match} />
-                <div className="flex flex-wrap gap-2">
-                  {match.skills.map((skill, index) => (
-                    <Badge key={`${skill}-${index}`} variant="outline">
-                      {skill}
-                    </Badge>
-                  ))}
-                </div>
-                <div className="grid gap-2">
-                  {match.indicators.map((indicator) => (
-                    <div
-                      key={indicator}
-                      className="flex items-center gap-2 text-sm text-slate-600"
+        {matchedJobs.length > 0 ? (
+          <div className="grid gap-4 xl:grid-cols-3">
+            {matchedJobs.map((match) => {
+              const skills = [
+                ...match.requiredSkillMatches,
+                ...match.preferredSkillMatches,
+              ];
+              const indicators = [
+                `${match.requiredSkillMatches.length} required skills matched`,
+                `${match.preferredSkillMatches.length} preferred skills matched`,
+              ];
+
+              return (
+                <Card
+                  key={match.job.id}
+                  className="transition duration-200 hover:-translate-y-0.5 hover:shadow-lg"
+                >
+                  <CardContent className="grid gap-5 p-6">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-lg font-semibold text-slate-950">
+                          {match.job.title}
+                        </p>
+                        <p className="mt-1 text-sm text-slate-500">
+                          {match.job.company}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-slate-100 px-3 py-2 text-center">
+                        <p className="text-xl font-bold text-primary">
+                          {match.matchScore}%
+                        </p>
+                        <p className="text-[11px] font-medium text-slate-500">
+                          match
+                        </p>
+                      </div>
+                    </div>
+                    <ProgressBar value={match.matchScore} />
+                    <div className="flex flex-wrap gap-2">
+                      {skills.map((skill, index) => (
+                        <Badge key={`${skill}-${index}`} variant="outline">
+                          {skill}
+                        </Badge>
+                      ))}
+                    </div>
+                    <div className="grid gap-2">
+                      {indicators.map((indicator) => (
+                        <div
+                          key={indicator}
+                          className="flex items-center gap-2 text-sm text-slate-600"
+                        >
+                          <BrainCircuit
+                            className="h-4 w-4 text-primary"
+                            aria-hidden="true"
+                          />
+                          {indicator}
+                        </div>
+                      ))}
+                    </div>
+                    {applyMutation.error &&
+                    applyMutation.variables === match.job.id ? (
+                      <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
+                        {getErrorMessage(applyMutation.error)}
+                      </p>
+                    ) : null}
+                    <Button
+                      variant={
+                        appliedJobIds.has(match.job.id) ? "secondary" : "outline"
+                      }
+                      disabled={
+                        appliedJobIds.has(match.job.id) ||
+                        (applyMutation.isPending &&
+                          applyMutation.variables === match.job.id)
+                      }
+                      onClick={() => applyMutation.mutate(match.job.id)}
                     >
-                      <BrainCircuit
-                        className="h-4 w-4 text-primary"
+                      <BriefcaseBusiness
+                        className="mr-2 h-4 w-4"
                         aria-hidden="true"
                       />
-                      {indicator}
-                    </div>
-                  ))}
-                </div>
-                {applyMutation.error && applyMutation.variables === match.jobId ? (
-                  <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">
-                    {getErrorMessage(applyMutation.error)}
-                  </p>
-                ) : null}
-                <Button
-                  variant={match.jobId && appliedJobIds.has(match.jobId) ? "secondary" : "outline"}
-                  disabled={
-                    !match.jobId ||
-                    appliedJobIds.has(match.jobId) ||
-                    (applyMutation.isPending && applyMutation.variables === match.jobId)
-                  }
-                  onClick={() => {
-                    if (match.jobId) {
-                      applyMutation.mutate(match.jobId);
-                    }
-                  }}
-                >
-                  <BriefcaseBusiness
-                    className="mr-2 h-4 w-4"
-                    aria-hidden="true"
-                  />
-                  {match.jobId && appliedJobIds.has(match.jobId)
-                    ? "Applied"
-                    : applyMutation.isPending && applyMutation.variables === match.jobId
-                      ? "Applying..."
-                      : "Apply for Job"}
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                      {appliedJobIds.has(match.job.id)
+                        ? "Applied"
+                        : applyMutation.isPending &&
+                            applyMutation.variables === match.job.id
+                          ? "Applying..."
+                          : "Apply for Job"}
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState
+            icon={BriefcaseBusiness}
+            title="No recommended jobs yet"
+            description="Upload a resume and wait for active employer jobs to generate matches."
+          />
+        )}
       </DashboardSection>
 
       <DashboardSection
@@ -742,69 +827,88 @@ export function CandidateDashboard() {
         description="Consent-first access requests keep identity sharing explicit and candidate-controlled."
       >
         <div className="grid gap-4 lg:grid-cols-2">
-          {pendingRequests.length > 0 ? (
-            pendingRequests.map((request) => (
-              <Card key={request.id}>
-                <CardContent className="p-6">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-primary">
-                      <LockKeyhole className="h-5 w-5" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <p className="font-semibold text-slate-950">{request.employerName}</p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {request.time}
-                          </p>
+          {consentRequestsQuery.error ? (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 lg:col-span-2">
+              {getErrorMessage(consentRequestsQuery.error)}
+            </p>
+          ) : consentRequestsQuery.isLoading ? (
+            <p className="text-sm text-slate-500 lg:col-span-2">
+              Loading employer requests...
+            </p>
+          ) : pendingRequests.length > 0 ? (
+            pendingRequests.map((request) => {
+              const employerName = getConsentEmployerName(request);
+              const isApproving =
+                approveConsentMutation.isPending &&
+                approveConsentMutation.variables === request.id;
+              const isRejecting =
+                rejectConsentMutation.isPending &&
+                rejectConsentMutation.variables === request.id;
+
+              return (
+                <Card key={request.id}>
+                  <CardContent className="p-6">
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-primary">
+                        <LockKeyhole className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="font-semibold text-slate-950">
+                              {employerName}
+                            </p>
+                            <p className="mt-1 text-sm text-slate-500">
+                              {formatConsentTime(request.requestedAt)}
+                            </p>
+                          </div>
+                          <StatusBadge status="pending" />
                         </div>
-                        <StatusBadge status="pending" />
-                      </div>
-                      <p className="mt-4 text-sm leading-6 text-slate-600">
-                        {request.requested}
-                      </p>
-                      <p className="mt-3 text-[13px] leading-5 text-slate-500">
-                        {request.reason}{" "}
-                        Approving reveals only the listed fields. You can revoke
-                        access from consent settings.
-                      </p>
-                      <div className="mt-5 flex flex-wrap gap-3">
-                        <Button
-                          size="sm"
-                          onClick={() => approveConsent(request.id, request.employerName)}
-                        >
-                          <ShieldCheck className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => rejectConsent(request.id, request.employerName)}
-                        >
-                          <XCircle className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Reject
-                        </Button>
+                        <p className="mt-4 text-sm leading-6 text-slate-600">
+                          {getConsentRequestedFields(request)}
+                        </p>
+                        <p className="mt-3 text-[13px] leading-5 text-slate-500">
+                          {getConsentReason(request)} Approving reveals only
+                          the listed fields. You can revoke access from consent
+                          settings.
+                        </p>
+                        <div className="mt-5 flex flex-wrap gap-3">
+                          <Button
+                            size="sm"
+                            disabled={isApproving || isRejecting}
+                            onClick={() => approveConsent(request.id, employerName)}
+                          >
+                            <ShieldCheck
+                              className="mr-2 h-4 w-4"
+                              aria-hidden="true"
+                            />
+                            {isApproving ? "Approving..." : "Approve"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={isApproving || isRejecting}
+                            onClick={() => rejectConsent(request.id, employerName)}
+                          >
+                            <XCircle
+                              className="mr-2 h-4 w-4"
+                              aria-hidden="true"
+                            />
+                            {isRejecting ? "Rejecting..." : "Reject"}
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))
+                  </CardContent>
+                </Card>
+              );
+            })
           ) : (
             <div className="lg:col-span-2">
               <EmptyState
                 icon={LockKeyhole}
                 title="No pending employer requests"
-                description="Approved and rejected requests move into consent history. New access requests will appear here for review."
-                actionLabel="Restore Demo Requests"
-                onAction={() => {
-                  restoreDemoRequests();
-                  addToast({
-                    tone: "info",
-                    title: "Demo Requests Restored",
-                    description: "Pending consent requests are available for another walkthrough.",
-                  });
-                }}
+                description="New backend access requests will appear here for review."
               />
             </div>
           )}
@@ -822,8 +926,12 @@ export function CandidateDashboard() {
               <Card key={request.id} className="transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
                 <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="font-semibold text-slate-950">{request.employerName}</p>
-                    <p className="mt-1 text-sm text-slate-500">{request.requested}</p>
+                    <p className="font-semibold text-slate-950">
+                      {getConsentEmployerName(request)}
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {getConsentRequestedFields(request)}
+                    </p>
                   </div>
                   <StatusBadge status={request.status} />
                 </CardContent>
@@ -853,11 +961,11 @@ export function CandidateDashboard() {
               <UploadCloud className="h-6 w-6" aria-hidden="true" />
             </div>
             <p className="mt-4 text-sm font-semibold text-slate-950">Drop resume here or choose a file</p>
-            <p className="mt-2 text-[13px] leading-5 text-slate-500">PDF, DOC, or DOCX. Maximum file size 5 MB.</p>
+            <p className="mt-2 text-[13px] leading-5 text-slate-500">PDF only. Maximum file size 5 MB.</p>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.doc,.docx"
+              accept=".pdf,application/pdf"
               className="sr-only"
               onChange={(event) => selectResume(event.target.files?.[0])}
             />
@@ -908,8 +1016,14 @@ export function CandidateDashboard() {
             <Button type="button" variant="outline" onClick={() => setResumeModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="button" disabled={!selectedResume || isParsingResume} onClick={parseResumeLocally}>
-              {isParsingResume ? "Parsing Resume..." : "Save Resume"}
+            <Button
+              type="button"
+              disabled={!selectedResume || isParsingResume || resumeUpload.isPending}
+              onClick={uploadSelectedResume}
+            >
+              {isParsingResume || resumeUpload.isPending
+                ? "Uploading Resume..."
+                : "Upload Resume"}
             </Button>
           </div>
         </div>
